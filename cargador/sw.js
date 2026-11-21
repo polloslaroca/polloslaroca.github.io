@@ -1,6 +1,6 @@
 /* Modo sin conexión de Ventas en Ruta.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '1.0.2';
+const VERSION = '2.0.0';
 const CACHE = 'ventas-ruta-' + VERSION;
 const ASSETS = [
   './',
@@ -34,6 +34,14 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  /* Letra de la app (Google Fonts): se guarda la primera vez para que se vea igual sin señal */
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open('fuentes-v1').then((c) => c.match(req).then((hit) => hit || fetch(req).then((r) => {
+      if (r.ok || r.type === 'opaque') c.put(req, r.clone());
+      return r;
+    }).catch(() => hit || Response.error()))));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
