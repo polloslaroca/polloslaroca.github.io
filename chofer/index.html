@@ -123,7 +123,8 @@ textarea.in{height:auto;min-height:96px;padding:12px 14px;font-size:16px;font-we
 
 .chk{display:flex;align-items:center;gap:12px;min-height:56px;font-size:17px;font-weight:700;border-top:1px solid var(--line);padding:4px 0}
 .chk:first-child{border-top:0}
-.chk input{width:28px;height:28px;accent-color:var(--ink);margin:0;flex:none}
+.chk input{width:34px;height:34px;accent-color:var(--ink);margin:0;flex:none}
+.chk label{padding:12px 0}
 .chk span{flex:1;min-width:0}
 .addrow{display:flex;gap:8px;align-items:center}
 .addrow .in{font-size:16px;font-weight:600;height:52px}
@@ -177,10 +178,11 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.1.0';
+  var VERSION = '2.2.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
-  var HIST = 'pollos-la-roca-chofer-historial';   /* inventario de días anteriores */
+  var HIST = 'pollos-la-roca-chofer-historial';
+  var PORREJA = 'pollos-la-roca-chofer-por-reja';  /* recuerda cuántos pollos trae cada reja */   /* inventario de días anteriores */
   var DEFAULT_ACTS = ['Bombear agua','Lavar bebederos','Alimentar a los pollos','Limpieza del carro','Enviar bitácoras'];
   var $app = document.getElementById('app');
   var money = new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'});
@@ -209,7 +211,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 
   function blank(){
     return {fecha:todayISO(), salida:'', regreso:'', kmIni:'', kmFin:'', gasIni:'', gasFin:'',
-      ayer:'', conteo:'', llego:'', pollos:'', danados:'', muertos:'', vendidos:'',
+      ayer:'', llego:'', rejas:'', porReja:lsGet(PORREJA) || '', pollos:'', danados:'', muertos:'', vendidos:'', repuestos:'', muertosRuta:'',
       acts: DEFAULT_ACTS.map(function(n){ return {n:n, d:false, c:false}; }),
       gGas:'', gCom:'', otros:[], notas:''};
   }
@@ -235,20 +237,19 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function routeMinutes(){ if(!S.salida || !S.regreso) return null; var a = S.salida.split(':'), b = S.regreso.split(':'); var m = (+b[0]*60 + +b[1]) - (+a[0]*60 + +a[1]); if(m < 0) m += 1440; return m; }
   function gasTxt(v){ if(v === '' || v == null) return '—'; return v == 0 ? 'Vacío (0%)' : v == 100 ? 'Lleno (100%)' : v + '%'; }
   function hist(){ try { var h = JSON.parse(lsGet(HIST) || '[]'); return Array.isArray(h) ? h : []; } catch(e){ return []; } }
-  function invBase(){ return (S.llego === 'si' && S.conteo !== '') ? ent(S.conteo) : ent(S.ayer); }
-  function invHay(){ return invBase() + (S.llego === 'si' ? ent(S.pollos) : 0) - ent(S.muertos); }
-  function invQuedan(){ return S.vendidos === '' ? null : invHay() - ent(S.vendidos); }
-  function conteoDif(){ if(S.llego !== 'si' || S.conteo === '' || S.ayer === '') return null; return ent(S.conteo) - ent(S.ayer); }
-  function difTxt(d){ return d === 0 ? 'Cuadra con lo que quedaba ayer' : d < 0 ? 'Faltan ' + fmtNum(-d) + ' pollos contra lo que quedaba ayer' : 'Sobran ' + fmtNum(d) + ' pollos contra lo que quedaba ayer'; }
+  function llegaron(){ if(S.llego !== 'si') return 0; if(S.rejas !== '' && S.porReja !== '') return ent(S.rejas) * ent(S.porReja); return ent(S.pollos); }
+  function invHay(){ return ent(S.ayer) + llegaron() - ent(S.muertos); }
+  function salieron(){ return ent(S.vendidos) + ent(S.repuestos) + ent(S.muertosRuta); }
+  function invQuedan(){ return S.vendidos === '' ? null : invHay() - salieron(); }
   function invDetalle(){ var p = []; if(ent(S.danados)) p.push(ent(S.danados) + ' dañados'); if(ent(S.muertos)) p.push(ent(S.muertos) + ' muertos'); return p.length ? ' · ' + p.join(' · ') : ''; }
   function pasos(){
     var hechas = S.acts.filter(function(a){ return a.d; }).length;
     var st = [
       {id:'salida', t:'Salida', ok: !!(S.salida && S.kmIni !== '' && S.gasIni !== ''),
         d: S.salida || S.kmIni ? [S.salida ? fmtTime(S.salida) : '', S.kmIni ? fmtNum(num(S.kmIni) || 0) + ' km' : '', S.gasIni !== '' ? 'gasolina ' + S.gasIni + '%' : ''].filter(Boolean).join(' · ') : 'Hora, kilometraje y gasolina'},
-      {id:'inv', t:'Inventario', ok: S.ayer !== '' && (S.llego === 'no' || (S.llego === 'si' && ent(S.pollos) > 0)),
-        d: S.ayer !== '' && S.llego ? 'Hay ' + fmtNum(invHay()) + ' pollos para repartir' + (S.llego === 'si' ? ' · llegaron ' + fmtNum(ent(S.pollos)) : '') : 'Cuántos quedaban y si llegó carga'},
-      {id:'acts', t:'Actividades', ok: hechas === S.acts.length, d: hechas + ' de ' + S.acts.length + ' hechas'},
+      {id:'inv', t:'Inventario', ok: S.ayer !== '' && (S.llego === 'no' || (S.llego === 'si' && llegaron() > 0)),
+        d: S.ayer !== '' && S.llego ? 'Hay ' + fmtNum(invHay()) + ' pollos para repartir' + (S.llego === 'si' ? ' · llegaron ' + fmtNum(llegaron()) : '') : 'Cuántos quedaban y si llegó carga'},
+      {id:'acts', t:'Actividades', ok: hechas === S.acts.length, d: hechas === 0 ? 'Palomea cada una cuando la termines' : hechas + ' de ' + S.acts.length + ' palomeadas'},
       {id:'reg', t:'Regreso', ok: !!(S.regreso && S.kmFin !== '' && S.gasFin !== '' && S.vendidos !== ''),
         d: S.regreso || S.kmFin || S.vendidos !== '' ? [S.regreso ? fmtTime(S.regreso) : '', S.kmFin ? fmtNum(num(S.kmFin) || 0) + ' km' : '', S.vendidos !== '' ? 'quedan ' + fmtNum(invQuedan()) + ' pollos' : ''].filter(Boolean).join(' · ') : 'Hora, km, gasolina y pollos vendidos'},
       {id:'gastos', t:'Gastos y notas', ok: !!(S.gGas || S.gCom || S.otros.length), d: totalGastos() ? money.format(totalGastos()) + ' en gastos' : 'Gasolina, comida y otros'}
@@ -294,7 +295,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       '<div class="bar"><div class="t"><span>Llevas ' + done + ' de ' + st.length + ' pasos</span><span>' + pct + '%</span></div><div class="track"><div class="fill" style="width:' + pct + '%"></div></div></div></div><main>';
     if(S.fecha !== todayISO()) h += '<div class="note red">' + ic.info + '<span>Estos datos son del <b>' + fmtDate(S.fecha) + '</b>. Si ya es otro día, toca <b>Empezar día nuevo</b> abajo.</span></div>';
     h += '<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">' + ic.x + '</button></div>';
-    h += counter('muertos', 'Pollos muertos hoy', 'Anótalo en cuanto pase', true);
+    h += counter('muertos', 'Pollos muertos antes de salir', 'Anótalo en cuanto pase. Los del camino van en Regreso', true);
     h += '<h2 class="h2">Tu día, paso a paso</h2>';
     st.forEach(function(s,i){
       h += '<button type="button" class="step ' + s.state + '" data-act="go" data-v="' + s.id + '"><span class="n">' + (s.ok ? ic.ok : (i+1)) + '</span><span class="tx"><b>' + s.t + '</b><span>' + esc(s.d) + '</span></span><span class="tag">' + (s.ok ? 'Listo' : s.state === 'now' ? 'Ahora' : 'Falta') + '</span></button>';
@@ -320,27 +321,33 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       '<button type="button" role="radio" aria-checked="' + (S.llego === 'si') + '" data-act="llego" data-v="si">Sí</button>' +
       '<button type="button" role="radio" aria-checked="' + (S.llego === 'no') + '" data-act="llego" data-v="no">No</button></div>';
     if(S.llego === 'si'){
-      h += '<div class="note">' + ic.info + '<span><b>Antes de bajar la carga</b>, cuenta los pollos que quedan. Son pocos y así sabemos si cuadra.</span></div>' +
-        '<label class="f" for="conteo" style="font-size:16px">Contados antes de bajar la carga<input class="in big" id="conteo" data-k="conteo" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.conteo) + '"></label>' +
-        '<div data-out="dif">' + difHtml() + '</div>' +
-        '<label class="f" for="pollos" style="font-size:16px">¿Cuántos pollos llegaron? (cuéntenlos al bajarlos)<input class="in big" id="pollos" data-k="pollos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.pollos) + '"></label>';
+      h += '<div class="grid2">' +
+        '<label class="f" for="rejas" style="font-size:16px">Rejas que llegaron<input class="in big" id="rejas" data-k="rejas" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.rejas) + '"></label>' +
+        '<label class="f" for="porReja" style="font-size:16px">Pollos por reja<input class="in big" id="porReja" data-k="porReja" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.porReja) + '"></label></div>' +
+        '<div data-out="llegaron">' + llegaronHtml() + '</div>';
     }
     h += '</div>' + counter('danados', 'Pollos con detalle o dañados', 'Golpeados, lastimados o enfermos', false) +
-      counter('muertos', 'Pollos muertos', 'Súmalos durante el día, cuando pase', true) +
+      counter('muertos', 'Pollos muertos antes de salir', 'Los que se mueren aquí. Los del camino van en Regreso', true) +
       '<div class="total" data-out="hayBox"' + (S.llego ? '' : ' hidden') + '><span>Hay para repartir hoy</span><b data-out="hay">' + fmtNum(invHay()) + '</b></div>' +
-      '<p class="hint" style="margin:0 4px">Al regresar, anota cuántos se vendieron y la app te dice cuántos quedan.</p>';
+      '<p class="hint" style="margin:0 4px">Al regresar, anota vendidos, repuestos y muertos en el camino, y la app te dice cuántos quedan.</p>';
     if(hs.length){
       h += '<h2 class="h2">Días anteriores</h2><div class="card" style="gap:0">';
       hs.slice(-7).reverse().forEach(function(d){
-        h += '<div class="chk" style="font-size:15px"><span>' + fmtDate(d.fecha) + (d.llegaron ? ' · llegaron ' + fmtNum(d.llegaron) : '') + (d.vendidos != null ? ' · vendidos ' + fmtNum(d.vendidos) : '') + (d.dif ? ' · <b style="color:var(--red)">' + (d.dif < 0 ? 'faltaron ' + fmtNum(-d.dif) : 'sobraron ' + fmtNum(d.dif)) + '</b>' : '') + '</span><b>' + (d.quedan != null ? fmtNum(d.quedan) : '—') + '</b></div>';
+        h += '<div class="chk" style="font-size:15px"><span>' + fmtDate(d.fecha) + (d.llegaron ? ' · llegaron ' + fmtNum(d.llegaron) : '') + (d.vendidos != null ? ' · vendidos ' + fmtNum(d.vendidos) : '')  + '</span><b>' + (d.quedan != null ? fmtNum(d.quedan) : '—') + '</b></div>';
       });
       h += '</div><p class="hint" style="margin:0 4px">El número de la derecha es cuántos quedaron ese día.</p>';
     }
     return h + '</main>' + dockOk('Listo, guardar inventario');
   }
-  function difHtml(){ var d = conteoDif(); if(d == null) return ''; return '<div class="calc' + (d ? ' warn' : '') + '">' + difTxt(d) + '</div>'; }
+  function llegaronHtml(){
+    if(S.rejas === '' || S.porReja === '') return '<div class="calc">Escribe las rejas y cuántos pollos trae cada una</div>';
+    return '<div class="total"><span>' + fmtNum(ent(S.rejas)) + ' rejas × ' + fmtNum(ent(S.porReja)) + ' = llegaron</span><b>' + fmtNum(llegaron()) + '</b></div>';
+  }
   function vActs(){
-    var h = sub('Paso 3 de 5','Actividades') + '<main><div class="card" style="gap:0">';
+    var hechas = S.acts.filter(function(a){ return a.d; }).length;
+    var h = sub('Paso 3 de 5','Actividades') + '<main>' +
+      '<div class="note' + (hechas ? '' : ' red') + '">' + ic.info + '<span><b>Palomea ✓ cada actividad cuando la termines.</b> Toca el cuadrito o el nombre. Lo que no esté palomeado sale en el reporte como NO hecho.</span></div>' +
+      '<div class="card" style="gap:0">';
     S.acts.forEach(function(a,i){
       h += '<div class="chk"><input type="checkbox" id="act' + i + '" data-acti="' + i + '"' + (a.d ? ' checked' : '') + '><label for="act' + i + '" style="flex:1;min-width:0">' + esc(a.n) + '</label>' +
         (a.c ? '<button type="button" class="x" data-act="delAct" data-i="' + i + '" aria-label="Quitar ' + esc(a.n) + '">' + ic.x + '</button>' : '') + '</div>';
@@ -360,15 +367,18 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       '<label class="f" for="regreso">Hora de regreso<input class="in" type="time" id="regreso" data-k="regreso" value="' + esc(S.regreso) + '"></label>' +
       '<label class="f" for="kmFin">Kilometraje<input class="in" id="kmFin" data-k="kmFin" inputmode="numeric" placeholder="Ej. 123812" value="' + esc(S.kmFin) + '"></label></div>' +
       gasBar('gasFin', 'Gasolina al regresar') + '<div data-out="kmCalc" style="display:flex;flex-direction:column;gap:8px">' + kmCalcHtml() + '</div></div>' +
-      '<div class="card"><label class="f" for="vendidos" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">¿Cuántos pollos se vendieron hoy?</span>Pregúntale al cargador. Cuenta también los repuestos.' +
-      '<input class="in big" id="vendidos" data-k="vendidos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.vendidos) + '"></label>' +
-      '<div data-out="quedanBox">' + quedanHtml() + '</div></div></main>' + dockOk();
+      '<h2 class="h2">Pollos del día (pregúntale al cargador)</h2>' +
+      '<div class="card"><label class="f" for="vendidos" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">Pollos vendidos</span>' +
+      '<input class="in big" id="vendidos" data-k="vendidos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.vendidos) + '"></label></div>' +
+      counter('repuestos', 'Pollos repuestos', 'Los que se repusieron a clientes', false) +
+      counter('muertosRuta', 'Pollos muertos en el trayecto', 'Los que se murieron en el camino, en la ruta', true) +
+      '<div data-out="quedanBox">' + quedanHtml() + '</div></main>' + dockOk();
   }
   function quedanHtml(){
     if(S.vendidos === '') return '<div class="calc">Había ' + fmtNum(invHay()) + ' pollos para repartir</div>';
     var q = invQuedan();
-    return '<div class="calc">' + fmtNum(invHay()) + ' para repartir − ' + fmtNum(ent(S.vendidos)) + ' vendidos</div>' +
-      (q < 0 ? '<div class="calc warn">Salen más vendidos de los que había. Revisa los números.</div>' : '<div class="total"><span>Quedan</span><b>' + fmtNum(q) + '</b></div>');
+    return '<div class="calc" style="background:var(--soft)">' + fmtNum(invHay()) + ' para repartir − ' + fmtNum(ent(S.vendidos)) + ' vendidos − ' + fmtNum(ent(S.repuestos)) + ' repuestos − ' + fmtNum(ent(S.muertosRuta)) + ' muertos en el trayecto</div>' +
+      (q < 0 ? '<div class="calc warn">Salen más pollos de los que había. Revisa los números.</div>' : '<div class="total"><span>Quedan</span><b>' + fmtNum(q) + '</b></div>');
   }
   function vGastos(){
     var h = sub('Paso 5 de 5','Gastos y notas') + '<main><div class="card"><h2>Gastos</h2><div class="grid2">' +
@@ -393,13 +403,13 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     L.push('Hora: ' + fmtTime(S.salida) + '  |  Km: ' + v(S.kmIni) + '  |  Gasolina: ' + gasTxt(S.gasIni)); L.push('');
     L.push('*Inventario*');
     L.push('Quedaban ayer: ' + v(S.ayer));
-    L.push('Llegó camión: ' + (S.llego === 'si' ? 'Sí, ' + v(S.pollos) + ' pollos' : S.llego === 'no' ? 'No' : '—'));
-    if(S.llego === 'si' && S.conteo !== ''){ var d = conteoDif(); L.push('Contados antes de bajar: ' + fmtNum(ent(S.conteo)) + (d == null ? '' : d === 0 ? ' (cuadra ✅)' : d < 0 ? ' (⚠️ faltan ' + fmtNum(-d) + ')' : ' (⚠️ sobran ' + fmtNum(d) + ')')); }
-    L.push('Muertos: ' + ent(S.muertos) + '  |  Con detalle o dañados: ' + ent(S.danados));
-    L.push('Para repartir: ' + fmtNum(invHay()) + '  |  Vendidos: ' + v(S.vendidos));
+    L.push('Llegó camión: ' + (S.llego === 'si' ? 'Sí, ' + fmtNum(llegaron()) + ' pollos' + (S.rejas !== '' && S.porReja !== '' ? ' (' + ent(S.rejas) + ' rejas × ' + ent(S.porReja) + ')' : '') : S.llego === 'no' ? 'No' : '—'));
+    L.push('Muertos antes de salir: ' + ent(S.muertos) + '  |  Con detalle o dañados: ' + ent(S.danados));
+    L.push('Para repartir: ' + fmtNum(invHay()));
+    L.push('Vendidos: ' + v(S.vendidos) + '  |  Repuestos: ' + ent(S.repuestos) + '  |  Muertos en el trayecto: ' + ent(S.muertosRuta));
     L.push('*Quedan: ' + (invQuedan() == null ? '—' : fmtNum(invQuedan())) + '*');
     L.push('');
-    L.push('*Actividades*'); S.acts.forEach(function(a){ L.push((a.d ? '✅ ' : '⬜ ') + a.n); }); L.push('');
+    L.push('*Actividades*'); S.acts.forEach(function(a){ L.push((a.d ? '✅ ' : '❌ ') + a.n + (a.d ? '' : ' (no hecha)')); }); L.push('');
     L.push('*Regreso*'); L.push('Hora: ' + fmtTime(S.regreso) + '  |  Km: ' + v(S.kmFin) + '  |  Gasolina: ' + gasTxt(S.gasFin));
     var m = routeMinutes(); if(m != null) L.push('Tiempo en ruta: ' + Math.floor(m/60) + ' h ' + (m%60) + ' min');
     var ki = num(S.kmIni), kf = num(S.kmFin); if(ki != null && kf != null) L.push('Recorrido: ' + fmtNum(kf - ki) + ' km');
@@ -414,6 +424,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function vEnviar(){
     var falta = pasos().filter(function(s){ return !s.ok; }).map(function(s){ return s.t; });
     return sub('Último paso','Enviar el día') + '<main>' +
+      (S.acts.every(function(a){ return !a.d; }) ? '<div class="note red">' + ic.info + '<span>No palomeaste ninguna actividad. Si sí las hiciste, <button type="button" data-act="go" data-v="acts" style="border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline">márcalas aquí</button> antes de enviar.</span></div>' : '') +
       (falta.length ? '<div class="note">' + ic.info + '<span>Todavía falta: ' + esc(falta.join(', ')) + '. Puedes enviarlo así o completarlo primero.</span></div>' : '') +
       '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>' +
       '<pre class="res" id="resumen">' + esc(resumen()) + '</pre></main>' +
@@ -435,7 +446,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   /* ---------- salidas calculadas sin redibujar ---------- */
   function out(name, html, isHtml){ var el = $app.querySelector('[data-out="' + name + '"]'); if(!el) return null; if(isHtml) el.innerHTML = html; else if(html != null) el.textContent = html; return el; }
   function refrescar(){
-    if(view === 'inv'){ out('hay', fmtNum(invHay())); out('dif', difHtml(), true); }
+    if(view === 'inv'){ out('hay', fmtNum(invHay())); out('llegaron', llegaronHtml(), true); }
     if(view === 'reg'){ out('kmCalc', kmCalcHtml(), true); out('quedanBox', quedanHtml(), true); }
     if(view === 'gastos') out('total', money.format(totalGastos()));
   }
@@ -474,7 +485,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       $app.querySelectorAll('input[data-k="' + k + '"]').forEach(function(i){ i.value = n; });
       refrescar();
     }
-    else if(a === 'llego'){ S.llego = b.dataset.v; save(); render(); if(S.llego === 'si'){ var p = document.getElementById('conteo'); if(p && !p.value) p.focus(); } }
+    else if(a === 'llego'){ S.llego = b.dataset.v; save(); render(); if(S.llego === 'si'){ var p = document.getElementById('rejas'); if(p && !p.value) p.focus(); } }
     else if(a === 'delAct'){ S.acts.splice(+b.dataset.i, 1); save(); render(); }
     else if(a === 'addOther'){ S.otros.push({c:'', m:''}); save(); render(); var ins = $app.querySelectorAll('input[data-of="c"]'); if(ins.length) ins[ins.length-1].focus(); }
     else if(a === 'delOther'){ S.otros.splice(+b.dataset.i, 1); save(); render(); }
@@ -483,7 +494,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       if(!confirm('¿Empezar un día nuevo? Se borra esta hoja (el nombre y el historial de inventario se quedan).' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan al día nuevo.' : ''))) return;
       if(S.ayer !== '' || S.llego || S.vendidos !== ''){
         var hs = hist().filter(function(d){ return d.fecha !== S.fecha; });
-        hs.push({fecha:S.fecha, ayer:ent(S.ayer), conteo:S.conteo !== '' ? ent(S.conteo) : null, dif:conteoDif(), llegaron:S.llego === 'si' ? ent(S.pollos) : 0, muertos:ent(S.muertos), danados:ent(S.danados), vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, quedan:q});
+        hs.push({fecha:S.fecha, ayer:ent(S.ayer), rejas:ent(S.rejas), porReja:ent(S.porReja), llegaron:llegaron(), muertos:ent(S.muertos), danados:ent(S.danados), vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, repuestos:ent(S.repuestos), muertosRuta:ent(S.muertosRuta), quedan:q});
         lsSet(HIST, JSON.stringify(hs.slice(-90)));
       }
       var acts = S.acts.filter(function(x){ return x.c; }).map(function(x){ return {n:x.n, d:false, c:true}; });
@@ -514,6 +525,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
         var limpio = t.value.replace(/[^0-9]/g, ''); if(limpio !== t.value) t.value = limpio; S[k] = limpio;
         $app.querySelectorAll('input[data-k="' + k + '"]').forEach(function(i){ if(i !== t) i.value = limpio; });
       } else S[k] = t.value;
+      if(k === 'porReja' && S.porReja !== '') lsSet(PORREJA, S.porReja);
       save(); refrescar(); return;
     }
     if(t.dataset.oi != null){ S.otros[+t.dataset.oi][t.dataset.of] = t.value; save(); refrescar(); }
