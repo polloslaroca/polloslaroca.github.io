@@ -177,9 +177,10 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.0.0';
+  var VERSION = '2.1.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
+  var HIST = 'pollos-la-roca-chofer-historial';   /* inventario de días anteriores */
   var DEFAULT_ACTS = ['Bombear agua','Lavar bebederos','Alimentar a los pollos','Limpieza del carro','Enviar bitácoras'];
   var $app = document.getElementById('app');
   var money = new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'});
@@ -208,7 +209,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 
   function blank(){
     return {fecha:todayISO(), salida:'', regreso:'', kmIni:'', kmFin:'', gasIni:'', gasFin:'',
-      llego:'', pollos:'', danados:'', muertos:'', vivos:'', kilos:'', repuestos:'',
+      ayer:'', conteo:'', llego:'', pollos:'', danados:'', muertos:'', vendidos:'',
       acts: DEFAULT_ACTS.map(function(n){ return {n:n, d:false, c:false}; }),
       gGas:'', gCom:'', otros:[], notas:''};
   }
@@ -233,18 +234,23 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function totalGastos(){ var t = (num(S.gGas) || 0) + (num(S.gCom) || 0); S.otros.forEach(function(o){ t += num(o.m) || 0; }); return t; }
   function routeMinutes(){ if(!S.salida || !S.regreso) return null; var a = S.salida.split(':'), b = S.regreso.split(':'); var m = (+b[0]*60 + +b[1]) - (+a[0]*60 + +a[1]); if(m < 0) m += 1440; return m; }
   function gasTxt(v){ if(v === '' || v == null) return '—'; return v == 0 ? 'Vacío (0%)' : v == 100 ? 'Lleno (100%)' : v + '%'; }
+  function hist(){ try { var h = JSON.parse(lsGet(HIST) || '[]'); return Array.isArray(h) ? h : []; } catch(e){ return []; } }
+  function invBase(){ return (S.llego === 'si' && S.conteo !== '') ? ent(S.conteo) : ent(S.ayer); }
+  function invHay(){ return invBase() + (S.llego === 'si' ? ent(S.pollos) : 0) - ent(S.muertos); }
+  function invQuedan(){ return S.vendidos === '' ? null : invHay() - ent(S.vendidos); }
+  function conteoDif(){ if(S.llego !== 'si' || S.conteo === '' || S.ayer === '') return null; return ent(S.conteo) - ent(S.ayer); }
+  function difTxt(d){ return d === 0 ? 'Cuadra con lo que quedaba ayer' : d < 0 ? 'Faltan ' + fmtNum(-d) + ' pollos contra lo que quedaba ayer' : 'Sobran ' + fmtNum(d) + ' pollos contra lo que quedaba ayer'; }
   function invDetalle(){ var p = []; if(ent(S.danados)) p.push(ent(S.danados) + ' dañados'); if(ent(S.muertos)) p.push(ent(S.muertos) + ' muertos'); return p.length ? ' · ' + p.join(' · ') : ''; }
   function pasos(){
     var hechas = S.acts.filter(function(a){ return a.d; }).length;
     var st = [
       {id:'salida', t:'Salida', ok: !!(S.salida && S.kmIni !== '' && S.gasIni !== ''),
         d: S.salida || S.kmIni ? [S.salida ? fmtTime(S.salida) : '', S.kmIni ? fmtNum(num(S.kmIni) || 0) + ' km' : '', S.gasIni !== '' ? 'gasolina ' + S.gasIni + '%' : ''].filter(Boolean).join(' · ') : 'Hora, kilometraje y gasolina'},
-      {id:'inv', t:'Inventario', ok: S.llego === 'no' || (S.llego === 'si' && ent(S.pollos) > 0),
-        d: S.llego === 'si' ? 'Llegaron ' + fmtNum(ent(S.pollos)) + ' pollos' + invDetalle() : S.llego === 'no' ? 'Sin carga hoy' + invDetalle() : '¿Llegó carga hoy?'},
+      {id:'inv', t:'Inventario', ok: S.ayer !== '' && (S.llego === 'no' || (S.llego === 'si' && ent(S.pollos) > 0)),
+        d: S.ayer !== '' && S.llego ? 'Hay ' + fmtNum(invHay()) + ' pollos para repartir' + (S.llego === 'si' ? ' · llegaron ' + fmtNum(ent(S.pollos)) : '') : 'Cuántos quedaban y si llegó carga'},
       {id:'acts', t:'Actividades', ok: hechas === S.acts.length, d: hechas + ' de ' + S.acts.length + ' hechas'},
-      {id:'ent', t:'Entregas', ok: !!(S.vivos || S.kilos), d: S.vivos || S.kilos ? (S.vivos || 0) + ' vivos · ' + (S.kilos || 0) + ' kg' + (ent(S.repuestos) ? ' · ' + ent(S.repuestos) + ' repuestos' : '') : 'Vivos, kilos y repuestos'},
-      {id:'reg', t:'Regreso', ok: !!(S.regreso && S.kmFin !== '' && S.gasFin !== ''),
-        d: S.regreso || S.kmFin ? [S.regreso ? fmtTime(S.regreso) : '', S.kmFin ? fmtNum(num(S.kmFin) || 0) + ' km' : '', S.gasFin !== '' ? 'gasolina ' + S.gasFin + '%' : ''].filter(Boolean).join(' · ') : 'Hora, kilometraje y gasolina'},
+      {id:'reg', t:'Regreso', ok: !!(S.regreso && S.kmFin !== '' && S.gasFin !== '' && S.vendidos !== ''),
+        d: S.regreso || S.kmFin || S.vendidos !== '' ? [S.regreso ? fmtTime(S.regreso) : '', S.kmFin ? fmtNum(num(S.kmFin) || 0) + ' km' : '', S.vendidos !== '' ? 'quedan ' + fmtNum(invQuedan()) + ' pollos' : ''].filter(Boolean).join(' · ') : 'Hora, km, gasolina y pollos vendidos'},
       {id:'gastos', t:'Gastos y notas', ok: !!(S.gGas || S.gCom || S.otros.length), d: totalGastos() ? money.format(totalGastos()) + ' en gastos' : 'Gasolina, comida y otros'}
     ];
     var first = -1; for(var i = 0; i < st.length; i++){ if(!st[i].ok){ first = i; break; } }
@@ -299,37 +305,48 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     return h;
   }
   function vSalida(){
-    return sub('Paso 1 de 6','Salida') + '<main><div class="card"><div class="grid2">' +
+    return sub('Paso 1 de 5','Salida') + '<main><div class="card"><div class="grid2">' +
       '<label class="f" for="salida">Hora de salida<input class="in" type="time" id="salida" data-k="salida" value="' + esc(S.salida) + '"></label>' +
       '<label class="f" for="kmIni">Kilometraje<input class="in" id="kmIni" data-k="kmIni" inputmode="numeric" placeholder="Ej. 123607" value="' + esc(S.kmIni) + '"></label></div>' +
       gasBar('gasIni', 'Gasolina al salir') + '</div></main>' + dockOk();
   }
   function vInv(){
-    var h = sub('Paso 2 de 6','Inventario') + '<main>' +
-      '<div class="note">' + ic.info + '<span>Anota la carga el día que llega. Si hoy no llegó, marca “No” y solo cuenta los dañados y muertos.</span></div>' +
-      '<div class="card"><h2>¿Llegó carga hoy?</h2><div class="choice yesno" role="radiogroup" aria-label="¿Llegó carga hoy?">' +
+    var hs = hist(), ult = hs.length ? hs[hs.length-1] : null;
+    var h = sub('Paso 2 de 5','Inventario') + '<main>' +
+      '<div class="card"><label class="f" for="ayer" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">¿Cuántos pollos quedaban ayer?</span>' +
+      (ult && S.ayer !== '' ? 'Lo puso la app con lo que quedó el ' + fmtDate(ult.fecha) + '. Si no es así, corrígelo.' : 'Escribe cuántos quedaron al terminar el día anterior.') +
+      '<input class="in big" id="ayer" data-k="ayer" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.ayer) + '"></label></div>' +
+      '<div class="card"><h2>¿Llegó camión hoy?</h2><div class="choice yesno" role="radiogroup" aria-label="¿Llegó camión hoy?">' +
       '<button type="button" role="radio" aria-checked="' + (S.llego === 'si') + '" data-act="llego" data-v="si">Sí</button>' +
       '<button type="button" role="radio" aria-checked="' + (S.llego === 'no') + '" data-act="llego" data-v="no">No</button></div>';
-    if(S.llego === 'si') h += '<label class="f" for="pollos" style="font-size:16px">¿Cuántos pollos llegaron?<input class="in big" id="pollos" data-k="pollos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.pollos) + '"></label>';
+    if(S.llego === 'si'){
+      h += '<div class="note">' + ic.info + '<span><b>Antes de bajar la carga</b>, cuenta los pollos que quedan. Son pocos y así sabemos si cuadra.</span></div>' +
+        '<label class="f" for="conteo" style="font-size:16px">Contados antes de bajar la carga<input class="in big" id="conteo" data-k="conteo" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.conteo) + '"></label>' +
+        '<div data-out="dif">' + difHtml() + '</div>' +
+        '<label class="f" for="pollos" style="font-size:16px">¿Cuántos pollos llegaron? (cuéntenlos al bajarlos)<input class="in big" id="pollos" data-k="pollos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.pollos) + '"></label>';
+    }
     h += '</div>' + counter('danados', 'Pollos con detalle o dañados', 'Golpeados, lastimados o enfermos', false) +
       counter('muertos', 'Pollos muertos', 'Súmalos durante el día, cuando pase', true) +
-      '<div class="total" data-out="buenosBox"' + (S.llego === 'si' && ent(S.pollos) ? '' : ' hidden') + '><span>Pollos en buen estado</span><b data-out="buenos">' + fmtNum(ent(S.pollos) - ent(S.danados) - ent(S.muertos)) + '</b></div>';
+      '<div class="total" data-out="hayBox"' + (S.llego ? '' : ' hidden') + '><span>Hay para repartir hoy</span><b data-out="hay">' + fmtNum(invHay()) + '</b></div>' +
+      '<p class="hint" style="margin:0 4px">Al regresar, anota cuántos se vendieron y la app te dice cuántos quedan.</p>';
+    if(hs.length){
+      h += '<h2 class="h2">Días anteriores</h2><div class="card" style="gap:0">';
+      hs.slice(-7).reverse().forEach(function(d){
+        h += '<div class="chk" style="font-size:15px"><span>' + fmtDate(d.fecha) + (d.llegaron ? ' · llegaron ' + fmtNum(d.llegaron) : '') + (d.vendidos != null ? ' · vendidos ' + fmtNum(d.vendidos) : '') + (d.dif ? ' · <b style="color:var(--red)">' + (d.dif < 0 ? 'faltaron ' + fmtNum(-d.dif) : 'sobraron ' + fmtNum(d.dif)) + '</b>' : '') + '</span><b>' + (d.quedan != null ? fmtNum(d.quedan) : '—') + '</b></div>';
+      });
+      h += '</div><p class="hint" style="margin:0 4px">El número de la derecha es cuántos quedaron ese día.</p>';
+    }
     return h + '</main>' + dockOk('Listo, guardar inventario');
   }
+  function difHtml(){ var d = conteoDif(); if(d == null) return ''; return '<div class="calc' + (d ? ' warn' : '') + '">' + difTxt(d) + '</div>'; }
   function vActs(){
-    var h = sub('Paso 3 de 6','Actividades') + '<main><div class="card" style="gap:0">';
+    var h = sub('Paso 3 de 5','Actividades') + '<main><div class="card" style="gap:0">';
     S.acts.forEach(function(a,i){
       h += '<div class="chk"><input type="checkbox" id="act' + i + '" data-acti="' + i + '"' + (a.d ? ' checked' : '') + '><label for="act' + i + '" style="flex:1;min-width:0">' + esc(a.n) + '</label>' +
         (a.c ? '<button type="button" class="x" data-act="delAct" data-i="' + i + '" aria-label="Quitar ' + esc(a.n) + '">' + ic.x + '</button>' : '') + '</div>';
     });
     h += '</div><form class="addrow" id="fAct"><label for="newAct" class="sr">Otra actividad</label><input class="in" id="newAct" placeholder="Otra actividad…" autocomplete="off"><button type="submit" class="btn dark sm">Agregar</button></form></main>';
     return h + dockOk();
-  }
-  function vEnt(){
-    return sub('Paso 4 de 6','Entregas') + '<main><div class="card"><div class="grid2">' +
-      '<label class="f" for="vivos">Vivos<input class="in c" id="vivos" data-k="vivos" inputmode="numeric" placeholder="0" value="' + esc(S.vivos) + '"></label>' +
-      '<label class="f" for="kilos">Kilos en canal<input class="in c" id="kilos" data-k="kilos" inputmode="decimal" placeholder="0" value="' + esc(S.kilos) + '"></label></div></div>' +
-      counter('repuestos', 'Pollos repuestos', 'Los que se repusieron a clientes', false) + '</main>' + dockOk();
   }
   function kmCalcHtml(){
     var ki = num(S.kmIni), kf = num(S.kmFin), m = routeMinutes(), out = '';
@@ -339,13 +356,22 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     return out;
   }
   function vReg(){
-    return sub('Paso 5 de 6','Regreso') + '<main><div class="card"><div class="grid2">' +
+    return sub('Paso 4 de 5','Regreso') + '<main><div class="card"><div class="grid2">' +
       '<label class="f" for="regreso">Hora de regreso<input class="in" type="time" id="regreso" data-k="regreso" value="' + esc(S.regreso) + '"></label>' +
       '<label class="f" for="kmFin">Kilometraje<input class="in" id="kmFin" data-k="kmFin" inputmode="numeric" placeholder="Ej. 123812" value="' + esc(S.kmFin) + '"></label></div>' +
-      gasBar('gasFin', 'Gasolina al regresar') + '<div data-out="kmCalc" style="display:flex;flex-direction:column;gap:8px">' + kmCalcHtml() + '</div></div></main>' + dockOk();
+      gasBar('gasFin', 'Gasolina al regresar') + '<div data-out="kmCalc" style="display:flex;flex-direction:column;gap:8px">' + kmCalcHtml() + '</div></div>' +
+      '<div class="card"><label class="f" for="vendidos" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">¿Cuántos pollos se vendieron hoy?</span>Pregúntale al cargador. Cuenta también los repuestos.' +
+      '<input class="in big" id="vendidos" data-k="vendidos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.vendidos) + '"></label>' +
+      '<div data-out="quedanBox">' + quedanHtml() + '</div></div></main>' + dockOk();
+  }
+  function quedanHtml(){
+    if(S.vendidos === '') return '<div class="calc">Había ' + fmtNum(invHay()) + ' pollos para repartir</div>';
+    var q = invQuedan();
+    return '<div class="calc">' + fmtNum(invHay()) + ' para repartir − ' + fmtNum(ent(S.vendidos)) + ' vendidos</div>' +
+      (q < 0 ? '<div class="calc warn">Salen más vendidos de los que había. Revisa los números.</div>' : '<div class="total"><span>Quedan</span><b>' + fmtNum(q) + '</b></div>');
   }
   function vGastos(){
-    var h = sub('Paso 6 de 6','Gastos y notas') + '<main><div class="card"><h2>Gastos</h2><div class="grid2">' +
+    var h = sub('Paso 5 de 5','Gastos y notas') + '<main><div class="card"><h2>Gastos</h2><div class="grid2">' +
       '<label class="f" for="gGas">Gasolina<span class="money"><input class="in" id="gGas" data-k="gGas" inputmode="decimal" placeholder="0" value="' + esc(S.gGas) + '"></span></label>' +
       '<label class="f" for="gCom">Comida<span class="money"><input class="in" id="gCom" data-k="gCom" inputmode="decimal" placeholder="0" value="' + esc(S.gCom) + '"></span></label></div>';
     S.otros.forEach(function(o,i){
@@ -366,12 +392,14 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     L.push('*Salida*');
     L.push('Hora: ' + fmtTime(S.salida) + '  |  Km: ' + v(S.kmIni) + '  |  Gasolina: ' + gasTxt(S.gasIni)); L.push('');
     L.push('*Inventario*');
-    L.push('Llegó carga: ' + (S.llego === 'si' ? 'Sí, ' + v(S.pollos) + ' pollos' : S.llego === 'no' ? 'No' : '—'));
-    L.push('Con detalle o dañados: ' + ent(S.danados) + '  |  Muertos: ' + ent(S.muertos));
-    if(S.llego === 'si' && ent(S.pollos)) L.push('En buen estado: ' + fmtNum(ent(S.pollos) - ent(S.danados) - ent(S.muertos)));
+    L.push('Quedaban ayer: ' + v(S.ayer));
+    L.push('Llegó camión: ' + (S.llego === 'si' ? 'Sí, ' + v(S.pollos) + ' pollos' : S.llego === 'no' ? 'No' : '—'));
+    if(S.llego === 'si' && S.conteo !== ''){ var d = conteoDif(); L.push('Contados antes de bajar: ' + fmtNum(ent(S.conteo)) + (d == null ? '' : d === 0 ? ' (cuadra ✅)' : d < 0 ? ' (⚠️ faltan ' + fmtNum(-d) + ')' : ' (⚠️ sobran ' + fmtNum(d) + ')')); }
+    L.push('Muertos: ' + ent(S.muertos) + '  |  Con detalle o dañados: ' + ent(S.danados));
+    L.push('Para repartir: ' + fmtNum(invHay()) + '  |  Vendidos: ' + v(S.vendidos));
+    L.push('*Quedan: ' + (invQuedan() == null ? '—' : fmtNum(invQuedan())) + '*');
     L.push('');
     L.push('*Actividades*'); S.acts.forEach(function(a){ L.push((a.d ? '✅ ' : '⬜ ') + a.n); }); L.push('');
-    L.push('*Entregas*'); L.push('Vivos: ' + v(S.vivos) + '  |  Kilos en canal: ' + v(S.kilos) + '  |  Repuestos: ' + ent(S.repuestos)); L.push('');
     L.push('*Regreso*'); L.push('Hora: ' + fmtTime(S.regreso) + '  |  Km: ' + v(S.kmFin) + '  |  Gasolina: ' + gasTxt(S.gasFin));
     var m = routeMinutes(); if(m != null) L.push('Tiempo en ruta: ' + Math.floor(m/60) + ' h ' + (m%60) + ' min');
     var ki = num(S.kmIni), kf = num(S.kmFin); if(ki != null && kf != null) L.push('Recorrido: ' + fmtNum(kf - ki) + ' km');
@@ -397,7 +425,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function render(){
     var nombre = lsGet(NOMBRE), h;
     if(!nombre || editName) h = vWelcome();
-    else h = ({home:vHome, salida:vSalida, inv:vInv, acts:vActs, ent:vEnt, reg:vReg, gastos:vGastos, enviar:vEnviar})[view]();
+    else h = (({home:vHome, salida:vSalida, inv:vInv, acts:vActs, reg:vReg, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
     $app.innerHTML = h;
     var f = $app.querySelector('[data-focus]'); if(f) f.focus();
     if(view === 'home' && nombre && !editName) prepararInstalar();
@@ -407,8 +435,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   /* ---------- salidas calculadas sin redibujar ---------- */
   function out(name, html, isHtml){ var el = $app.querySelector('[data-out="' + name + '"]'); if(!el) return null; if(isHtml) el.innerHTML = html; else if(html != null) el.textContent = html; return el; }
   function refrescar(){
-    if(view === 'inv'){ out('buenos', fmtNum(ent(S.pollos) - ent(S.danados) - ent(S.muertos))); var b = out('buenosBox'); if(b) b.hidden = !(S.llego === 'si' && ent(S.pollos)); }
-    if(view === 'reg') out('kmCalc', kmCalcHtml(), true);
+    if(view === 'inv'){ out('hay', fmtNum(invHay())); out('dif', difHtml(), true); }
+    if(view === 'reg'){ out('kmCalc', kmCalcHtml(), true); out('quedanBox', quedanHtml(), true); }
     if(view === 'gastos') out('total', money.format(totalGastos()));
   }
 
@@ -446,14 +474,20 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       $app.querySelectorAll('input[data-k="' + k + '"]').forEach(function(i){ i.value = n; });
       refrescar();
     }
-    else if(a === 'llego'){ S.llego = b.dataset.v; save(); render(); if(S.llego === 'si'){ var p = document.getElementById('pollos'); if(p && !p.value) p.focus(); } }
+    else if(a === 'llego'){ S.llego = b.dataset.v; save(); render(); if(S.llego === 'si'){ var p = document.getElementById('conteo'); if(p && !p.value) p.focus(); } }
     else if(a === 'delAct'){ S.acts.splice(+b.dataset.i, 1); save(); render(); }
     else if(a === 'addOther'){ S.otros.push({c:'', m:''}); save(); render(); var ins = $app.querySelectorAll('input[data-of="c"]'); if(ins.length) ins[ins.length-1].focus(); }
     else if(a === 'delOther'){ S.otros.splice(+b.dataset.i, 1); save(); render(); }
     else if(a === 'nuevoDia'){
-      if(!confirm('¿Empezar un día nuevo? Se borran los datos de esta hoja (el nombre se queda).')) return;
+      var q = invQuedan();
+      if(!confirm('¿Empezar un día nuevo? Se borra esta hoja (el nombre y el historial de inventario se quedan).' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan al día nuevo.' : ''))) return;
+      if(S.ayer !== '' || S.llego || S.vendidos !== ''){
+        var hs = hist().filter(function(d){ return d.fecha !== S.fecha; });
+        hs.push({fecha:S.fecha, ayer:ent(S.ayer), conteo:S.conteo !== '' ? ent(S.conteo) : null, dif:conteoDif(), llegaron:S.llego === 'si' ? ent(S.pollos) : 0, muertos:ent(S.muertos), danados:ent(S.danados), vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, quedan:q});
+        lsSet(HIST, JSON.stringify(hs.slice(-90)));
+      }
       var acts = S.acts.filter(function(x){ return x.c; }).map(function(x){ return {n:x.n, d:false, c:true}; });
-      S = blank(); S.acts = S.acts.concat(acts); save(); ir('home'); toast('Hoja nueva lista');
+      S = blank(); S.acts = S.acts.concat(acts); if(q != null && q >= 0) S.ayer = String(q); save(); ir('home'); toast('Hoja nueva lista');
     }
     else if(a === 'copy'){ copyText(resumen(), function(ok){ toast(ok ? 'Resumen copiado' : 'No se pudo copiar'); }); }
     else if(a === 'share'){ navigator.share({title:'Control operativo ' + fmtDate(S.fecha), text:resumen()}).catch(function(){}); }
