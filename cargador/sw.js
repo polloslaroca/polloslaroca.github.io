@@ -1,6 +1,6 @@
 /* Modo sin conexión de Ventas en Ruta.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 const CACHE = 'ventas-ruta-' + VERSION;
 const ASSETS = [
   './',
