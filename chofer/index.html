@@ -206,6 +206,145 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 [data-tam="grande"] #app .counter,[data-tam="extra"] #app .counter{flex-wrap:wrap;row-gap:10px}
 [data-tam="grande"] #app .counter .tx,[data-tam="extra"] #app .counter .tx{flex:1 1 100%}
 [data-tam="grande"] #app .counter .rb:first-of-type,[data-tam="extra"] #app .counter .rb:first-of-type{margin-left:auto}
+.opts.o2{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* ---------- estilo Cristal (inspirado en Liquid Glass de iOS) ----------
+   Fondo con manchas suaves de color + paneles translúcidos con brillo en el borde.
+   El desenfoque (backdrop-filter) solo va en lo que flota: pestañas, botones de abajo,
+   hojas y avisos; las tarjetas son translúcidas sin desenfoque para que no se trabe en celulares sencillos. */
+[data-estilo="cristal"]{
+  --wall:#ECEEF3;
+  --glass:rgba(255,255,255,.5);
+  --glass-hi:rgba(255,255,255,.78);
+  --glass-float:rgba(250,250,252,.62);
+  --field:rgba(255,255,255,.82);
+  --hair:rgba(17,17,17,.08);
+  --spec:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.5);
+  --lift:0 10px 30px -8px rgba(30,30,60,.16),0 1px 3px rgba(30,30,60,.07);
+  --blur:blur(22px) saturate(185%);
+  --tint-dark:rgba(22,22,26,.82);
+  --sel:rgba(17,17,17,.07);
+  --line:rgba(17,17,17,.12);
+  --soft2:rgba(17,17,17,.08);
+}
+[data-estilo="cristal"][data-tema="oscuro"]{
+  --wall:#09090B;
+  --glass:rgba(44,44,50,.5);
+  --glass-hi:rgba(60,60,68,.6);
+  --glass-float:rgba(36,36,42,.6);
+  --field:rgba(0,0,0,.28);
+  --hair:rgba(255,255,255,.08);
+  --spec:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.04),inset 0 0 0 1px rgba(255,255,255,.07);
+  --lift:0 12px 32px -8px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.4);
+  --tint-dark:rgba(242,242,238,.9);
+  --sel:rgba(255,255,255,.1);
+  --line:rgba(255,255,255,.14);
+  --soft2:rgba(255,255,255,.1);
+}
+[data-estilo="cristal"]{background:var(--wall)}
+[data-estilo="cristal"] body{background:transparent}
+[data-estilo="cristal"] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(70% 45% at 0% 0%,rgba(255,197,49,.75),transparent 70%),
+    radial-gradient(60% 45% at 100% 30%,rgba(110,160,255,.6),transparent 70%),
+    radial-gradient(70% 45% at 100% 100%,rgba(255,110,140,.5),transparent 70%),
+    radial-gradient(60% 45% at 0% 75%,rgba(110,215,180,.55),transparent 70%)}
+@supports (color: color-mix(in srgb, red 50%, blue)){
+  [data-estilo="cristal"] body::before{background:
+    radial-gradient(70% 45% at 0% 0%,color-mix(in srgb,var(--yellow) 80%,transparent),transparent 70%),
+    radial-gradient(60% 45% at 100% 30%,rgba(110,160,255,.6),transparent 70%),
+    radial-gradient(70% 45% at 100% 100%,color-mix(in srgb,var(--yellow) 35%,rgba(255,110,140,.5)),transparent 70%),
+    radial-gradient(60% 45% at 0% 75%,rgba(110,215,180,.55),transparent 70%)}
+}
+[data-estilo="cristal"][data-tema="oscuro"] body::before{opacity:.5}
+
+/* movimiento "elástico" al tocar */
+[data-estilo="cristal"] :is(.btn,.rb,.back,.x,.step,.opt,.choice button,.tabs button){transition:transform .35s cubic-bezier(.3,1.6,.5,1),background-color .2s,box-shadow .2s}
+[data-estilo="cristal"] :is(.btn,.rb,.back,.x,.opt,.choice button):active:not(:disabled){transform:scale(.94)}
+[data-estilo="cristal"] .step:active{transform:scale(.98)}
+
+/* encabezado: vidrio oscuro flotante */
+[data-estilo="cristal"] .hero{margin:calc(8px + env(safe-area-inset-top,0px)) 12px 0;padding:18px 20px 20px;border-radius:34px;
+  background:linear-gradient(160deg,rgba(40,40,46,.86),rgba(18,18,22,.78));color:#fff;
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.08),var(--lift)}
+[data-estilo="cristal"][data-tema="oscuro"] .hero{background:linear-gradient(160deg,rgba(60,60,68,.6),rgba(30,30,36,.5))}
+[data-estilo="cristal"] .pill{background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 0 0 1px rgba(255,255,255,.08)}
+[data-estilo="cristal"] .bar .track{background:rgba(255,255,255,.14);box-shadow:inset 0 1px 2px rgba(0,0,0,.3)}
+[data-estilo="cristal"] .bar .fill{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 12px color-mix(in srgb,var(--yellow) 60%,transparent)}
+
+/* tarjetas y pasos */
+[data-estilo="cristal"] :is(.card,.step,pre.res){background:var(--glass);box-shadow:var(--spec),var(--lift);border-radius:28px}
+[data-estilo="cristal"] .step.now{background:var(--glass-hi);box-shadow:var(--spec),inset 0 0 0 2px var(--yellow),0 10px 30px -10px color-mix(in srgb,var(--yellow) 70%,transparent)}
+[data-estilo="cristal"] .step .n,[data-estilo="cristal"] .tag{background:var(--sel);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+[data-estilo="cristal"] .step.done .n,[data-estilo="cristal"] .step.done .tag{background:var(--dark);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+[data-estilo="cristal"] .step.now .n,[data-estilo="cristal"] .step.now .tag{background:var(--yellow);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 2px 8px color-mix(in srgb,var(--yellow) 50%,transparent)}
+[data-estilo="cristal"] .note{box-shadow:var(--spec);border-radius:20px}
+[data-estilo="cristal"] .chk{border-top-color:var(--hair)}
+[data-estilo="cristal"] .install{background:var(--glass-hi);box-shadow:var(--spec),var(--lift)}
+
+/* campos */
+[data-estilo="cristal"] :is(.in,.counter .v){background:var(--field);border:1.5px solid var(--line);box-shadow:inset 0 1px 2px rgba(0,0,0,.05)}
+[data-estilo="cristal"] :is(.in,.counter .v):focus{border-color:var(--ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--yellow) 45%,transparent)}
+[data-estilo="cristal"] .calc{background:var(--field);box-shadow:inset 0 0 0 1px var(--hair)}
+[data-estilo="cristal"] .calc.warn{background:var(--red-soft)}
+[data-estilo="cristal"] .total{background:var(--tint-dark);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),var(--lift);border-radius:22px}
+
+/* botones: vidrio claro, vidrio oscuro y vidrio de color */
+[data-estilo="cristal"] :is(.btn.ghost,.btn.redl,.rb,.back,.x){background:var(--glass-hi);box-shadow:var(--spec),0 2px 8px -2px rgba(30,30,60,.14)}
+[data-estilo="cristal"] .btn.redl{box-shadow:var(--spec),inset 0 0 0 1.5px var(--red-line),0 2px 8px -2px rgba(30,30,60,.14)}
+[data-estilo="cristal"] :is(.btn.dark,.rb.plus){background:linear-gradient(180deg,color-mix(in srgb,var(--dark) 88%,#fff),var(--dark));box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.06),0 8px 20px -6px rgba(0,0,0,.35)}
+[data-estilo="cristal"] .btn.yel{background:linear-gradient(180deg,color-mix(in srgb,var(--yellow) 80%,#fff),var(--yellow));box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(0,0,0,.08),0 8px 20px -6px color-mix(in srgb,var(--yellow) 70%,transparent)}
+[data-estilo="cristal"] .rb.red{background:linear-gradient(180deg,color-mix(in srgb,var(--red) 85%,#fff),var(--red));box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 16px -6px var(--red)}
+[data-estilo="cristal"] .btn.dashed{box-shadow:inset 0 0 0 1.5px var(--line)}
+[data-estilo="cristal"] .back{width:48px;height:48px}
+
+/* opciones (sí/no, configuración) */
+[data-estilo="cristal"] :is(.choice button,.opt){background:var(--glass-hi);border:0;box-shadow:var(--spec),0 2px 8px -3px rgba(30,30,60,.12)}
+[data-estilo="cristal"] .choice button[aria-checked="true"]{background:var(--dark);color:var(--on-dark);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 18px -6px rgba(0,0,0,.35)}
+[data-estilo="cristal"] .opt[aria-checked="true"]{box-shadow:var(--spec),inset 0 0 0 2.5px var(--ink),0 6px 16px -6px rgba(30,30,60,.2)}
+
+/* barra de gasolina: perilla blanca tipo iOS */
+[data-estilo="cristal"] .gas input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--ink) var(--p,0%),var(--soft2) var(--p,0%));box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
+[data-estilo="cristal"] .gas input[type=range]::-webkit-slider-thumb{width:44px;height:32px;border-radius:999px;margin-top:-9px;background:#fff;border:3px solid var(--yellow);box-shadow:0 4px 12px rgba(0,0,0,.25),inset 0 1px 0 #fff}
+[data-estilo="cristal"] .gas input[type=range]::-moz-range-thumb{width:38px;height:26px;border-radius:999px;background:#fff;border:3px solid var(--yellow);box-shadow:0 4px 12px rgba(0,0,0,.25)}
+[data-estilo="cristal"] .gas.unset input[type=range]::-webkit-slider-thumb{border-color:var(--muted)}
+
+/* pestañas: cápsula de vidrio flotante */
+[data-estilo="cristal"]{--navh:calc(86px + env(safe-area-inset-bottom,0px))}
+[data-estilo="cristal"] .tabs{bottom:calc(10px + env(safe-area-inset-bottom,0px));margin:0 14px calc(10px + env(safe-area-inset-bottom,0px));height:66px;padding:5px;gap:2px;border:0;border-radius:999px;
+  background:var(--glass-float);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--spec),0 12px 34px -8px rgba(30,30,60,.28),0 1px 3px rgba(30,30,60,.08)}
+[data-estilo="cristal"] .tabs button{border-radius:999px;gap:1px;font-size:12px}
+[data-estilo="cristal"] .tabs .ico{width:auto;height:30px;background:transparent!important;color:inherit!important}
+[data-estilo="cristal"] .tabs button[aria-current="page"]{background:var(--sel);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+[data-estilo="cristal"] .tabs button[aria-current="page"] .ico svg{color:color-mix(in srgb,var(--yellow) 55%,var(--ink))}
+[data-estilo="cristal"] .tabs button:active{transform:scale(1.08)}
+[data-estilo="cristal"] #app.nav .dock{bottom:var(--navh);padding-bottom:10px}
+
+/* botones fijos de abajo: sin franja, flotan sobre el contenido */
+[data-estilo="cristal"] .dock{background:none}
+[data-estilo="cristal"] body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(18px + env(safe-area-inset-bottom,0px));z-index:5;pointer-events:none;background:linear-gradient(transparent,var(--wall) 75%)}
+[data-estilo="cristal"] .dock :is(.btn.ghost,.btn.redl){background:var(--glass-float);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+
+/* hojas, fondo oscuro y avisos */
+[data-estilo="cristal"] .scrim{background:rgba(10,10,14,.32);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+[data-estilo="cristal"] .sheet{width:calc(100% - 16px);margin:0 8px calc(8px + env(safe-area-inset-bottom,0px));border-radius:38px;padding-bottom:20px;
+  background:var(--glass-float);-webkit-backdrop-filter:blur(40px) saturate(190%);backdrop-filter:blur(40px) saturate(190%);box-shadow:var(--spec),0 20px 50px -10px rgba(0,0,0,.35)}
+[data-estilo="cristal"] .sheet pre.res{background:var(--field);box-shadow:inset 0 0 0 1px var(--hair)}
+[data-estilo="cristal"] .grab{background:var(--line)}
+[data-estilo="cristal"] .toast{background:var(--tint-dark);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px -8px rgba(0,0,0,.4)}
+[data-estilo="cristal"] .logo{background:linear-gradient(160deg,color-mix(in srgb,var(--yellow) 70%,#fff),var(--yellow));box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -2px 0 rgba(0,0,0,.08),0 12px 28px -8px color-mix(in srgb,var(--yellow) 75%,transparent);border-radius:22px}
+
+/* sin desenfoque disponible, o si el teléfono pide menos transparencia: paneles casi sólidos */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  [data-estilo="cristal"]{--glass-float:rgba(250,250,252,.96)}
+  [data-estilo="cristal"][data-tema="oscuro"]{--glass-float:rgba(30,30,34,.97)}
+}
+@media (prefers-reduced-transparency: reduce){
+  [data-estilo="cristal"]{--glass:#FFFFFF;--glass-hi:#FFFFFF;--glass-float:#FFFFFF}
+  [data-estilo="cristal"][data-tema="oscuro"]{--glass:#1C1C1E;--glass-hi:#26262A;--glass-float:#1C1C1E}
+  [data-estilo="cristal"] body::before{opacity:.25}
+}
 </style>
 <script>
 /* Configuración: modo claro/oscuro, color, tamaño y tipo de letra. Se guarda solo en este teléfono. */
@@ -225,8 +364,9 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   };
   var SIZES = {normal:{n:'Normal', z:1, px:16}, grande:{n:'Grande', z:1.12, px:19}, extra:{n:'Extra grande', z:1.25, px:22}};
   var MODOS = {claro:{n:'Claro', e:'☀️'}, oscuro:{n:'Oscuro', e:'🌙'}, auto:{n:'Automático', e:'📱'}};
-  var DEF = {modo:'claro', color:'amarillo', tam:'normal', letra:'moderna'};
-  var LISTAS = {modo:MODOS, color:ACC, tam:SIZES, letra:FONTS};
+  var ESTILOS = {cristal:{n:'Cristal', e:'💧'}, clasico:{n:'Clásico', e:'⬜'}};
+  var DEF = {estilo:'cristal', modo:'claro', color:'amarillo', tam:'normal', letra:'moderna'};
+  var LISTAS = {estilo:ESTILOS, modo:MODOS, color:ACC, tam:SIZES, letra:FONTS};
   var mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
   function get(){
     var a = {}; try { a = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){}
@@ -236,11 +376,11 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function oscuro(a){ return a.modo === 'oscuro' || (a.modo === 'auto' && !!(mq && mq.matches)); }
   function apply(a){
     a = a || get(); var d = document.documentElement, ac = ACC[a.color], f = FONTS[a.letra];
-    d.setAttribute('data-tema', oscuro(a) ? 'oscuro' : 'claro');
+    d.setAttribute('data-tema', oscuro(a) ? 'oscuro' : 'claro'); d.setAttribute('data-estilo', a.estilo);
     d.style.setProperty('--yellow', ac.c); d.style.setProperty('--on-acc', ac.o);
     d.style.setProperty('--font', f.f); d.style.setProperty('--z', SIZES[a.tam].z); d.setAttribute('data-tam', a.tam);
     if(f.url && !document.getElementById('fuente-' + a.letra)){ var l = document.createElement('link'); l.id = 'fuente-' + a.letra; l.rel = 'stylesheet'; l.href = f.url; document.head.appendChild(l); }
-    var m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', oscuro(a) ? '#1C1C1A' : '#111111');
+    var m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', a.estilo === 'cristal' ? (oscuro(a) ? '#09090B' : '#ECEEF3') : (oscuro(a) ? '#1C1C1A' : '#111111'));
   }
   function set(k, v){ var a = get(); a[k] = v; try { localStorage.setItem(KEY, JSON.stringify(a)); } catch(e){} apply(a); return a; }
   function marcar(){ var a = get(); var bs = document.querySelectorAll('[data-aj]'); for(var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-checked', String(a[bs[i].getAttribute('data-aj')] === bs[i].getAttribute('data-v'))); }
@@ -255,6 +395,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function grupo(t, k, cls, items){ return '<div class="card"><h2 id="aj-' + k + '">' + t + '</h2><div class="opts ' + cls + '" role="radiogroup" aria-labelledby="aj-' + k + '">' + items + '</div></div>'; }
   function html(){
     var a = get(), h = '', k;
+    var e = ''; for(k in ESTILOS) e += opt('estilo', k, a.estilo, '<b class="emo" aria-hidden="true">' + ESTILOS[k].e + '</b><span>' + ESTILOS[k].n + '</span>');
+    h += grupo('Estilo', 'estilo', 'o2', e);
     var m = ''; for(k in MODOS) m += opt('modo', k, a.modo, '<b class="emo" aria-hidden="true">' + MODOS[k].e + '</b><span>' + MODOS[k].n + '</span>');
     h += grupo('Modo', 'modo', 'o3', m);
     var c = ''; for(k in ACC) c += opt('color', k, a.color, '<i style="background:' + ACC[k].c + '"></i><span>' + ACC[k].n + '</span>', 'sw');
@@ -289,7 +431,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.4.0';
+  var VERSION = '2.5.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
