@@ -450,6 +450,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 @keyframes plr-izq{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
 @keyframes plr-fade{from{opacity:0}to{opacity:1}}
 @keyframes plr-sheet{from{opacity:.4;transform:translateY(28px)}to{opacity:1;transform:none}}
+.toast{width:max-content}
 @keyframes plr-toast{from{opacity:0;transform:translate(-50%,8px) scale(.97)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes plr-pill{from{transform:scale(.85);opacity:.5}to{transform:none;opacity:1}}
 /* al cambiar de pantalla */
@@ -973,7 +974,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.4.0';
+  const VERSION = '2.5.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1048,8 +1049,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   const totalFila = r => ent(r.piezas) * num(r.unidad);
   const sumar = h => h.filas.reduce((a, r) => (a.p += ent(r.piezas), a.r += ent(r.repuestos), a.t += totalFila(r), a.n += filaConDatos(r) ? 1 : 0, a), { p: 0, r: 0, t: 0, n: 0 });
   const hojaVacia = f => ({ fecha: f, chofer: ls.get(K.chofer, ''), cargador: nombre(), filas: [], updatedAt: 0, enviada: 0 });
-  let hoja = null;
+  let hoja = null, hojaDeHoy = true;
   function cargarHoja(f) {
+    hojaDeHoy = f === hoy();
     const h = ls.get(K.hoja(f), null);
     hoja = h && Array.isArray(h.filas) ? h : hojaVacia(f);
     hoja.filas = hoja.filas.filter(filaConDatos);
@@ -1535,6 +1537,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+
+  /* ---------- día nuevo: si la app se quedó abierta desde ayer, al volver a ella pasa sola a la hoja de hoy ---------- */
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !hojaDeHoy || !hoja || hoja.fecha === hoy()) return;
+    const antes = hoja, s = sumar(antes);
+    if (cerrarActual) cerrarActual();
+    cargarHoja(hoy()); q = ''; render(); window.scrollTo(0, 0);
+    if (s.n) toast('Día nuevo. La hoja de ayer quedó en Historial');
+  });
 
   /* ---------- arranque ---------- */
   cargarHoja(hoy());
