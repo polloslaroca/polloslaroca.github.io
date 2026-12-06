@@ -1,13 +1,12 @@
 /* Modo sin conexión de Control Operativo.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '2.9.0';
+const VERSION = '2.10.0';
 const CACHE = 'control-operativo-' + VERSION;
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './jspdf.min.js',
-  './jsqr.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',
