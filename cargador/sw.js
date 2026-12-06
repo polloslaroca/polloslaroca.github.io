@@ -1,12 +1,11 @@
 /* Modo sin conexión de Ventas en Ruta.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '2.6.0';
+const VERSION = '2.7.0';
 const CACHE = 'ventas-ruta-' + VERSION;
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './qrcode.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',

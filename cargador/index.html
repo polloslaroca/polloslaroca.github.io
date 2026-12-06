@@ -281,8 +281,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 [data-tam="grande"] #app .counter .tx,[data-tam="extra"] #app .counter .tx{flex:1 1 100%}
 [data-tam="grande"] #app .counter .rb:first-of-type,[data-tam="extra"] #app .counter .rb:first-of-type{margin-left:auto}
 .opts.o2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.qrbox{background:#fff;border-radius:20px;padding:10px;width:min(100%,300px);align-self:center;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
-.qrbox svg{display:block;width:100%;height:auto}
 
 /* ---------- estilo Cristal (inspirado en Liquid Glass de iOS) ----------
    Fondo con manchas suaves de color + paneles translúcidos con brillo en el borde.
@@ -976,7 +974,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.6.0';
+  const VERSION = '2.7.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1010,7 +1008,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return prev[b.length];
   };
   const ic = {
-    qr: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>',
     send: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>',
     ok: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     info: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>',
@@ -1135,7 +1132,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const c = deCatalogo(r.cliente);
       h += `<button type="button" class="venta" data-act="editar" data-id="${r.id}"><span class="tx"><b>${esc(r.cliente || 'Sin nombre')}${c && c.nuevo ? '<span class="nv">NUEVO</span>' : ''}${!c && r.cliente ? '<span class="nv">SIN REGISTRAR</span>' : ''}</b><span>${esc(r.localidad || '')}${r.localidad ? ' · ' : ''}${ent(r.piezas)} pz × ${corto(num(r.unidad))}${ent(r.repuestos) ? ' · ' + ent(r.repuestos) + ' rep.' : ''}${r.nota ? ' · ' + esc(r.nota) : ''}</span></span><span class="t">${corto(totalFila(r))}</span></button>`;
     });
-    if (s.n) h += `<button type="button" class="btn ghost" data-act="pasarChofer">${ic.qr}Pasar totales al chofer</button>`;
     h += `<button type="button" class="btn dashed" data-act="nuevoCli">+ Registrar cliente nuevo</button>`;
     if (hoja.filas.length) h += `<button type="button" class="btn redl" data-act="borrarHoja">Borrar la hoja de este día</button>`;
     h += `</main>`;
@@ -1407,27 +1403,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       };
     });
   }
-  /* ---------- pasar totales al chofer: código QR (sin internet) o mensaje de WhatsApp ---------- */
-  let qrCargando = null;
-  const cargarQR = () => window.qrcode ? Promise.resolve() : (qrCargando = qrCargando || new Promise((ok, mal) => {
-    const sc = document.createElement('script'); sc.src = 'qrcode.js'; sc.onload = ok; sc.onerror = () => { qrCargando = null; mal(new Error('No se pudo cargar el generador de QR')); }; document.head.appendChild(sc);
-  }));
-  /* formato: PLR1|fecha|piezas|repuestos|total|ventas|cargador */
-  const codigoChofer = () => { const s = sumar(hoja); return ['PLR1', hoja.fecha, s.p, s.r, Math.round(s.t * 100) / 100, s.n, encodeURIComponent(hoja.cargador || nombre() || '')].join('|'); };
-  const mensajeChofer = () => { const s = sumar(hoja); return `*Pollos La Roca · Totales para el chofer*\n${fechaCorta(hoja.fecha)} · Cargador: ${hoja.cargador || nombre()}\nPiezas vendidas: ${s.p} · Repuestos: ${s.r} · Total: ${moneda.format(s.t)}\n\nCódigo para la app: ${codigoChofer()}`; };
-  async function pasarAlChofer() {
-    const s = sumar(hoja);
-    if (!s.n) { toast('Anota al menos una venta primero'); return; }
-    let svg = '';
-    try { await cargarQR(); const qr = window.qrcode(0, 'M'); qr.addData(codigoChofer()); qr.make(); svg = qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); }
-    catch (e) { svg = ''; }
-    sheet(`${cabeza('Pasar al chofer')}
-      <p>El chofer abre su app, entra a <b>Inventario final</b> y toca <b>Recibir del cargador</b>. Luego apunta la cámara a este código.</p>
-      ${svg ? `<div class="qrbox" role="img" aria-label="Código QR con los totales del día">${svg}</div>` : `<div class="note red">${ic.info}<span>No se pudo crear el código. Usa <b>Mandar por WhatsApp</b>.</span></div>`}
-      <div class="resumen3"><div><small>Piezas</small><b>${s.p}</b></div><div><small>Repuestos</small><b>${s.r}</b></div><div><small>Total</small><b>${corto(s.t)}</b></div></div>
-      <p>¿No están juntos? Mándale los totales por WhatsApp y él los pega en su app.</p>
-      <div class="row2"><a class="btn ghost" id="qWa" href="https://wa.me/?text=${encodeURIComponent(mensajeChofer())}" target="_blank" rel="noopener">Por WhatsApp</a><button type="button" class="btn dark" data-cerrar data-focus>Listo</button></div>`);
-  }
   const filasExport = () => hoja.filas.filter(filaConDatos);
   function generarPDF() {
     const filas = filasExport();
@@ -1522,7 +1497,6 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (a === 'irHoy') { cargarHoja(hoy()); render(); }
     else if (a === 'borrarHoja') borrarHoja();
     else if (a === 'enviar') enviarHoja();
-    else if (a === 'pasarChofer') pasarAlChofer();
   });
   document.addEventListener('input', e => {
     const t = e.target;

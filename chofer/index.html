@@ -207,9 +207,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 [data-tam="grande"] #app .counter .tx,[data-tam="extra"] #app .counter .tx{flex:1 1 100%}
 [data-tam="grande"] #app .counter .rb:first-of-type,[data-tam="extra"] #app .counter .rb:first-of-type{margin-left:auto}
 .opts.o2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.cam{position:relative;border-radius:22px;overflow:hidden;background:#000;aspect-ratio:1/1;width:100%;max-height:46vh}
-.cam video{width:100%;height:100%;object-fit:cover;display:block}
-.cam i{position:absolute;inset:16%;border:3px solid var(--yellow);border-radius:22px;box-shadow:0 0 0 999px rgba(0,0,0,.25)}
 /* historial */
 .hist{width:100%;text-align:left;border:0;background:var(--soft);border-radius:20px;padding:12px 14px;display:flex;align-items:center;gap:10px;min-height:68px;color:var(--ink)}
 .hist .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -480,7 +477,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.9.0';
+  var VERSION = '2.10.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
@@ -495,7 +492,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     send:'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>',
     ok:'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     info:'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>',
-    qr:'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>',
     pdf:'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6M9 15l3 3 3-3"/></svg>',
     x:'<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
     chick:'<svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14a5 5 0 1 0 10 0c0-3-2-4-2-7a3 3 0 0 0-6 0c0 3-2 4-2 7Z"/><path d="M14.5 8.5h.01"/><path d="M17 7.5l2 .5-2 1"/></svg>'
@@ -635,7 +631,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
           ['Llegó camión', S.llego === 'si' ? 'Sí: ' + fmtNum(llegaron()) + (S.rejas !== '' && S.porReja !== '' ? ' (' + ent(S.rejas) + ' rejas x ' + ent(S.porReja) + ')' : '') : S.llego === 'no' ? 'No' : '-'],
           ['Muertos antes de salir', fmtNum(ent(S.muertos))], ['Con detalle o dañados', fmtNum(ent(S.danados))],
           [{content:'Para repartir', styles:{fontStyle:'bold'}}, {content:fmtNum(invHay()), styles:{fontStyle:'bold'}}],
-          ['Vendidos' + (S.cargRec ? ' (según ' + limpio(S.cargRec.n || 'cargador') + ', venta ' + money.format(S.cargRec.t) + ')' : ''), S.vendidos !== '' ? fmtNum(ent(S.vendidos)) : '-'], ['Repuestos', fmtNum(ent(S.repuestos))], ['Muertos en el trayecto', fmtNum(ent(S.muertosRuta))]],
+          ['Vendidos', S.vendidos !== '' ? fmtNum(ent(S.vendidos)) : '-'], ['Repuestos', fmtNum(ent(S.repuestos))], ['Muertos en el trayecto', fmtNum(ent(S.muertosRuta))]],
         foot:[['Quedan', q == null ? '-' : fmtNum(q)]], columnStyles:{1:{halign:'right', cellWidth:180}}});
       tabla({head:[['Actividad','Hecha']],
         body:S.acts.map(function(a){ return [limpio(a.n), a.d ? {content:'Sí', styles:{textColor:[20,110,40], fontStyle:'bold'}} : {content:'No', styles:{textColor:[200,30,25], fontStyle:'bold'}}]; }),
@@ -662,77 +658,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     if(!puede){ descargarPDF(pdf); return true; }
     navigator.share({files:[file], title:'Control operativo ' + fmtDate(pdf.fecha)}).then(function(){ toast('PDF enviado'); }, function(e){ if(e && e.name === 'AbortError') return; descargarPDF(pdf); });
     return true;
-  }
-
-  /* ---------- recibir totales del cargador: escanear QR o pegar el mensaje ---------- */
-  function leerCodigo(txt){
-    var m = String(txt || '').match(/PLR1\|(\d{4}-\d{2}-\d{2})\|(\d+)\|(\d+)\|([\d.]+)\|(\d+)\|([^\s|]*)/);
-    if(!m) return null;
-    var n = ''; try { n = decodeURIComponent(m[6]); } catch(e){ n = m[6]; }
-    return {f:m[1], p:+m[2], r:+m[3], t:+m[4], v:+m[5], n:n};
-  }
-  function aplicarCodigo(c){
-    if(c.f !== S.fecha && !confirm('Este código es del ' + fmtDate(c.f) + ' y tu hoja es del ' + fmtDate(S.fecha) + '. ¿Usarlo de todos modos?')) return false;
-    S.vendidos = String(c.p); S.repuestos = String(c.r); S.cargRec = {n:c.n, p:c.p, r:c.r, t:c.t, v:c.v, f:c.f};
-    save(); cerrarEscaner(); view = 'invFin'; render();
-    toast('Listo: ' + fmtNum(c.p) + ' vendidos y ' + fmtNum(c.r) + ' repuestos');
-    return true;
-  }
-  var esc_ = {stream:null, raf:0, det:null, activo:false}, jsqrCargando = null;
-  function cargarJsQR(){
-    if(window.jsQR) return Promise.resolve();
-    if(jsqrCargando) return jsqrCargando;
-    jsqrCargando = new Promise(function(ok, mal){ var sc = document.createElement('script'); sc.src = 'jsqr.js'; sc.onload = ok; sc.onerror = function(){ jsqrCargando = null; mal(new Error('No se pudo cargar el lector')); }; document.head.appendChild(sc); });
-    return jsqrCargando;
-  }
-  function cerrarEscaner(){
-    esc_.activo = false; cancelAnimationFrame(esc_.raf);
-    if(esc_.stream){ esc_.stream.getTracks().forEach(function(t){ t.stop(); }); esc_.stream = null; }
-    var r = document.getElementById('escRaiz'); if(r) r.remove();
-  }
-  function abrirEscaner(){
-    cerrarEscaner();
-    var raiz = document.createElement('div'); raiz.id = 'escRaiz';
-    raiz.innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="escT"><div class="grab"></div>' +
-      '<div class="hd"><h2 id="escT">Recibir del cargador</h2><button type="button" class="x" id="escX" aria-label="Cerrar">' + ic.x + '</button></div>' +
-      '<p id="escMsg">Apunta la cámara al código QR que te muestra el cargador.</p>' +
-      '<div class="cam"><video id="escVid" playsinline muted></video><i aria-hidden="true"></i></div>' +
-      '<p>¿Te lo mandó por WhatsApp? Copia su mensaje y toca <b>Pegar mensaje</b>.</p>' +
-      '<button type="button" class="btn ghost" id="escPegar">Pegar mensaje</button>' +
-      '<div id="escManual" hidden style="display:flex;flex-direction:column;gap:10px"><label class="sr" for="escTxt">Mensaje del cargador</label><textarea class="in" id="escTxt" placeholder="Pega aquí el mensaje del cargador" style="min-height:90px"></textarea><button type="button" class="btn dark" id="escUsar">Usar mensaje</button></div>' +
-      '</div></div>';
-    document.body.appendChild(raiz);
-    var msg = document.getElementById('escMsg');
-    function malCodigo(){ msg.innerHTML = '<b>Ese mensaje no trae el código del cargador.</b> Pídele que toque <b>Pasar totales al chofer</b>.'; }
-    document.getElementById('escX').onclick = cerrarEscaner;
-    raiz.querySelector('.scrim').addEventListener('click', function(e){ if(e.target.classList.contains('scrim')) cerrarEscaner(); });
-    document.getElementById('escUsar').onclick = function(){ var c = leerCodigo(document.getElementById('escTxt').value); if(c) aplicarCodigo(c); else malCodigo(); };
-    document.getElementById('escPegar').onclick = function(){
-      var manual = function(){ var m = document.getElementById('escManual'); m.hidden = false; document.getElementById('escTxt').focus(); };
-      if(navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function(t){ var c = leerCodigo(t); if(c) aplicarCodigo(c); else manual(); }, manual);
-      else manual();
-    };
-    if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){ msg.textContent = 'Este teléfono no deja usar la cámara aquí. Usa Pegar mensaje.'; raiz.querySelector('.cam').hidden = true; return; }
-    esc_.activo = true;
-    var lector = ('BarcodeDetector' in window) ? Promise.resolve(BarcodeDetector.getSupportedFormats ? BarcodeDetector.getSupportedFormats() : ['qr_code']).then(function(f){ if(f.indexOf('qr_code') >= 0) esc_.det = new BarcodeDetector({formats:['qr_code']}); else return cargarJsQR(); }).catch(function(){ return cargarJsQR(); }) : cargarJsQR();
-    navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false}).then(function(st){
-      if(!esc_.activo){ st.getTracks().forEach(function(t){ t.stop(); }); return; }
-      esc_.stream = st; var v = document.getElementById('escVid'); v.srcObject = st; v.play();
-      var cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently:true}), ocupado = false;
-      lector.then(function(){
-        (function ciclo(){
-          if(!esc_.activo) return;
-          esc_.raf = requestAnimationFrame(ciclo);
-          if(ocupado || v.readyState < 2) return;
-          var w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth); if(!w || !h) return;
-          if(esc_.det){ ocupado = true; esc_.det.detect(v).then(function(r){ ocupado = false; for(var i = 0; i < r.length; i++){ var c = leerCodigo(r[i].rawValue); if(c){ aplicarCodigo(c); return; } } }, function(){ ocupado = false; }); return; }
-          if(!window.jsQR) return;
-          cv.width = w; cv.height = h; cx.drawImage(v, 0, 0, w, h);
-          var q = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, {inversionAttempts:'dontInvert'});
-          if(q){ var c = leerCodigo(q.data); if(c) aplicarCodigo(c); else msg.innerHTML = '<b>Ese código no es del cargador.</b> Pídele que toque <b>Pasar totales al chofer</b>.'; }
-        })();
-      }, function(){ msg.textContent = 'No se pudo cargar el lector. Usa Pegar mensaje.'; });
-    }, function(){ msg.innerHTML = '<b>No se pudo abrir la cámara.</b> Revisa que la app tenga permiso de cámara, o usa Pegar mensaje.'; raiz.querySelector('.cam').hidden = true; });
   }
 
   function textoDia(it){ return it.tipo === 'inv' ? resumenInv(it.inv) : conHoja(it.data, resumen); }
@@ -896,9 +821,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
   function vInvFin(){
     return sub('Paso 5 de 6','Inventario final') + '<main>' +
-      (S.cargRec ? '<div class="note">' + ic.ok + '<span>Datos recibidos de <b>' + esc(S.cargRec.n || 'el cargador') + '</b>: ' + fmtNum(S.cargRec.p) + ' vendidos, ' + fmtNum(S.cargRec.r) + ' repuestos, venta de ' + money.format(S.cargRec.t) + '.</span></div>'
-        : '<div class="note">' + ic.info + '<span>Pídele al cargador que toque <b>Pasar totales al chofer</b> y escanea su código, o pregúntale cuántos se vendieron y repusieron.</span></div>') +
-      '<button type="button" class="btn dark" data-act="recibir">' + ic.qr + 'Recibir del cargador</button>' +
+      '<div class="note">' + ic.info + '<span>Pregúntale al cargador cuántos pollos se vendieron y cuántos se repusieron.</span></div>' +
       '<div class="total"><span>Había para repartir hoy</span><b>' + fmtNum(invHay()) + '</b></div>' +
       '<div class="card"><label class="f" for="vendidos" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">Pollos vendidos</span>' +
       '<input class="in big" id="vendidos" data-k="vendidos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.vendidos) + '"></label></div>' +
@@ -946,7 +869,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     L.push('*Inventario final*');
     L.push('Vendidos: ' + v(S.vendidos) + '  |  Repuestos: ' + ent(S.repuestos) + '  |  Muertos en el trayecto: ' + ent(S.muertosRuta));
     L.push('*Quedan: ' + (invQuedan() == null ? '—' : fmtNum(invQuedan())) + '*');
-    if(S.cargRec) L.push('Venta del cargador (' + (S.cargRec.n || '—') + '): ' + money.format(S.cargRec.t));
     L.push('');
     L.push('*Gastos*');
     L.push('Gasolina: ' + (num(S.gGas) != null ? money.format(num(S.gGas)) : '—') + '  |  Comida: ' + (num(S.gCom) != null ? money.format(num(S.gCom)) : '—'));
@@ -1079,7 +1001,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       if(!confirm('¿Empezar un día nuevo? Esta hoja se guarda en el Historial y empiezas una en blanco.' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan al día nuevo.' : ''))) return;
       archivarYEmpezar(); ir('home'); toast('Hoja nueva lista');
     }
-    else if(a === 'recibir') abrirEscaner();
     else if(a === 'terminarCorr'){ var fc = S.fecha; terminarCorreccion(); ir('historial'); toast('Corrección del ' + fmtDate(fc) + ' guardada'); }
     else if(a === 'corregir'){
       var itC = buscarDia(diaSel); if(!itC || itC.tipo !== 'hoja') return;
