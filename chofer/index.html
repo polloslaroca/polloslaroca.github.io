@@ -207,6 +207,20 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 [data-tam="grande"] #app .counter .tx,[data-tam="extra"] #app .counter .tx{flex:1 1 100%}
 [data-tam="grande"] #app .counter .rb:first-of-type,[data-tam="extra"] #app .counter .rb:first-of-type{margin-left:auto}
 .opts.o2{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* historial */
+.hist{width:100%;text-align:left;border:0;background:var(--soft);border-radius:20px;padding:12px 14px;display:flex;align-items:center;gap:10px;min-height:68px;color:var(--ink)}
+.hist .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hist .tx b{font-size:17px;font-weight:800}
+.hist .tx span{font-size:14px;font-weight:600;color:var(--muted)}
+.hist .st{font-size:11px;font-weight:900;border-radius:999px;padding:4px 9px;background:var(--soft2);flex:none;white-space:nowrap}
+.hist .st.ok{background:var(--dark);color:var(--on-dark)}
+.hist .st.no{background:var(--red-soft);color:var(--red)}
+.hist .st.hoy{background:var(--yellow);color:var(--on-acc)}
+.hist.actual{box-shadow:inset 0 0 0 2px var(--yellow)}
+.empty{text-align:center;color:var(--muted);font-size:15px;font-weight:600;padding:30px 10px}
+[data-estilo="cristal"] .hist{background:var(--glass);box-shadow:var(--spec),var(--lift);border-radius:24px}
+[data-estilo="cristal"] .hist.actual{box-shadow:var(--spec),inset 0 0 0 2px var(--yellow),var(--lift)}
+[data-estilo="cristal"] .hist:active{transform:scale(.98)}
 
 /* ---------- estilo Cristal (inspirado en Liquid Glass de iOS) ----------
    Fondo con manchas suaves de color + paneles translúcidos con brillo en el borde.
@@ -364,8 +378,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   };
   var SIZES = {normal:{n:'Normal', z:1, px:16}, grande:{n:'Grande', z:1.12, px:19}, extra:{n:'Extra grande', z:1.25, px:22}};
   var MODOS = {claro:{n:'Claro', e:'☀️'}, oscuro:{n:'Oscuro', e:'🌙'}, auto:{n:'Automático', e:'📱'}};
-  var ESTILOS = {cristal:{n:'Cristal', e:'💧'}, clasico:{n:'Clásico', e:'⬜'}};
-  var DEF = {estilo:'cristal', modo:'claro', color:'amarillo', tam:'normal', letra:'moderna'};
+  var ESTILOS = {clasico:{n:'Clásico', e:'⬜'}, cristal:{n:'Cristal', e:'💧'}};
+  var DEF = {estilo:'clasico', modo:'claro', color:'amarillo', tam:'normal', letra:'moderna'};
   var LISTAS = {estilo:ESTILOS, modo:MODOS, color:ACC, tam:SIZES, letra:FONTS};
   var mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
   function get(){
@@ -431,10 +445,11 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.5.0';
+  var VERSION = '2.6.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
+  var DIAS = 'pollos-la-roca-chofer-dias';         /* hojas completas de días anteriores (no se borran solas) */
   var PORREJA = 'pollos-la-roca-chofer-por-reja';  /* recuerda cuántos pollos trae cada reja */   /* inventario de días anteriores */
   var DEFAULT_ACTS = ['Bombear agua','Lavar bebederos','Alimentar a los pollos','Limpieza del carro','Enviar bitácoras'];
   var $app = document.getElementById('app');
@@ -466,7 +481,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     return {fecha:todayISO(), salida:'', regreso:'', kmIni:'', kmFin:'', gasIni:'', gasFin:'',
       ayer:'', llego:'', rejas:'', porReja:lsGet(PORREJA) || '', pollos:'', danados:'', muertos:'', vendidos:'', repuestos:'', muertosRuta:'',
       acts: DEFAULT_ACTS.map(function(n){ return {n:n, d:false, c:false}; }),
-      gGas:'', gCom:'', otros:[], notas:''};
+      gGas:'', gCom:'', otros:[], notas:'', enviada:false};
   }
   var saved = null;
   try { var raw = localStorage.getItem(KEY); saved = raw ? JSON.parse(raw) : null; } catch(e){}
@@ -475,7 +490,43 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   if(!Array.isArray(S.otros)) S.otros = [];
   if(!S.fecha) S.fecha = todayISO();
 
-  var view = 'home', editName = false, guardadoOk = true;
+  var view = 'home', editName = false, guardadoOk = true, diaSel = null;
+
+  /* ---------- historial: hojas completas + inventarios que ya existían ---------- */
+  function dias(){ try { var d = JSON.parse(lsGet(DIAS) || '[]'); return Array.isArray(d) ? d : []; } catch(e){ return []; } }
+  function guardarDias(arr){ while(!lsSet(DIAS, JSON.stringify(arr)) && arr.length > 1) arr.shift(); }
+  function hojaUsada(h){ return !!(h.salida || h.kmIni || h.ayer !== '' || h.llego || h.vendidos !== '' || h.regreso || h.kmFin || h.gGas || h.gCom || (h.otros && h.otros.length) || String(h.notas || '').trim() || (h.acts || []).some(function(a){ return a.d; })); }
+  function conHoja(d, fn){ var prev = S; S = Object.assign(blank(), d); try { return fn(); } finally { S = prev; } }
+  /* lista para la pantalla: hoja de hoy, hojas guardadas y, de días viejos, solo el inventario que había */
+  function listaHist(){
+    var out = [{tipo:'hoy', id:'hoy', fecha:S.fecha, data:S}], fechas = {};
+    fechas[S.fecha] = true;
+    dias().forEach(function(d){ out.push({tipo:'hoja', id:d.id, fecha:d.data.fecha, data:d.data, enviada:d.data.enviada}); fechas[d.data.fecha] = true; });
+    hist().forEach(function(d){ if(!fechas[d.fecha]) out.push({tipo:'inv', id:'inv-' + d.fecha, fecha:d.fecha, inv:d}); });
+    return out.sort(function(a, b){ return a.tipo === 'hoy' ? -1 : b.tipo === 'hoy' ? 1 : b.fecha.localeCompare(a.fecha); });
+  }
+  function buscarDia(id){ var l = listaHist(); for(var i = 0; i < l.length; i++) if(l[i].id === id) return l[i]; return null; }
+  function resumenInv(d){
+    var L = ['*CONTROL OPERATIVO* – ' + fmtDate(d.fecha), 'Chofer: ' + (lsGet(NOMBRE) || '—'), '', '_De este día solo quedó guardado el inventario._', '', '*Inventario*'];
+    L.push('Quedaban del día anterior: ' + (d.ayer != null ? fmtNum(d.ayer) : '—'));
+    L.push('Llegaron: ' + fmtNum(d.llegaron || 0) + (d.rejas && d.porReja ? ' (' + d.rejas + ' rejas × ' + d.porReja + ')' : ''));
+    L.push('Muertos antes de salir: ' + fmtNum(d.muertos || 0) + '  |  Con detalle o dañados: ' + fmtNum(d.danados || 0));
+    L.push('Vendidos: ' + (d.vendidos != null ? fmtNum(d.vendidos) : '—') + '  |  Repuestos: ' + fmtNum(d.repuestos || 0) + '  |  Muertos en el trayecto: ' + fmtNum(d.muertosRuta || 0));
+    L.push('*Quedan: ' + (d.quedan != null ? fmtNum(d.quedan) : '—') + '*');
+    return L.join('\n');
+  }
+  function textoDia(it){ return it.tipo === 'inv' ? resumenInv(it.inv) : conHoja(it.data, resumen); }
+  function lineaDia(it){
+    if(it.tipo === 'inv'){ var d = it.inv; return (d.vendidos != null ? fmtNum(d.vendidos) + ' vendidos · ' : '') + 'quedaron ' + (d.quedan != null ? fmtNum(d.quedan) : '—'); }
+    return conHoja(it.data, function(){
+      var p = [], ki = num(S.kmIni), kf = num(S.kmFin);
+      if(ki != null && kf != null && kf >= ki) p.push(fmtNum(kf - ki) + ' km');
+      if(S.vendidos !== '') p.push(fmtNum(ent(S.vendidos)) + ' vendidos');
+      if(totalGastos()) p.push(money.format(totalGastos()));
+      if(!p.length){ var st = pasos(), n = st.filter(function(x){ return x.ok; }).length; p.push(n + ' de ' + st.length + ' pasos'); }
+      return p.join(' · ');
+    });
+  }
   function save(){
     guardadoOk = lsSet(KEY, JSON.stringify({savedAt:Date.now(), data:S}));
     var p = document.getElementById('pillTxt'); if(p) p.textContent = guardadoOk ? 'Guardado' : 'Sin guardar';
@@ -515,7 +566,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
 
   /* ---------- piezas de pantalla ---------- */
-  function sub(k, t){ return '<div class="sub"><button type="button" class="back" data-act="home" aria-label="Volver al inicio">' + ic.back + '</button><div><div class="k">' + k + '</div><h1>' + t + '</h1></div></div>'; }
+  function sub(k, t, atras){ return '<div class="sub"><button type="button" class="back" ' + (atras ? 'data-act="tab" data-v="' + atras + '" aria-label="Volver al historial"' : 'data-act="home" aria-label="Volver al inicio"') + '>' + ic.back + '</button><div><div class="k">' + k + '</div><h1>' + t + '</h1></div></div>'; }
   function dockOk(txt){ return '<div class="dock"><button type="button" class="btn dark" data-act="home">' + ic.ok + (txt || 'Listo, guardar') + '</button></div>'; }
   function counter(k, t, d, red){
     return '<div class="card' + (red ? ' redcard' : '') + '"><div class="counter"><label class="tx" for="c_' + k + '"><b>' + t + '</b><span>' + d + '</span></label>' +
@@ -654,7 +705,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
   function v(x, suf){ return (x === '' || x == null) ? '—' : x + (suf || ''); }
   function resumen(){
-    var L = [], nombre = lsGet(NOMBRE) || '';
+    var L = [], nombre = S.chofer || lsGet(NOMBRE) || '';
     L.push('*CONTROL OPERATIVO* – ' + fmtDate(S.fecha));
     L.push('Chofer: ' + v(nombre)); L.push('');
     L.push('*Salida*');
@@ -692,6 +743,26 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       (navigator.share ? '<button type="button" class="btn ghost" data-act="share">Compartir…</button>' : '<button type="button" class="btn ghost" data-act="home">Volver</button>') + '</div></div>';
   }
 
+  function vHist(){
+    var items = listaHist().filter(function(it){ return it.tipo !== 'hoy' || hojaUsada(it.data); }).map(function(it){
+      var tag = it.tipo === 'hoy' ? '<span class="st hoy">' + (it.fecha === todayISO() ? 'HOY' : 'EN CURSO') + '</span>' : it.tipo === 'inv' ? '<span class="st">SOLO INVENTARIO</span>' : it.enviada === true ? '<span class="st ok">ENVIADO</span>' : it.enviada === false ? '<span class="st no">SIN ENVIAR</span>' : '';
+      return '<button type="button" class="hist' + (it.tipo === 'hoy' ? ' actual' : '') + '" data-act="dia" data-id="' + esc(it.id) + '"><span class="tx"><b>' + fechaLarga(it.fecha) + '</b><span>' + esc(lineaDia(it)) + '</span></span>' + tag + '</button>';
+    }).join('');
+    return '<div class="ptitle"><h1>Historial</h1><p>Días guardados en este teléfono. Toca uno para verlo o volver a enviarlo.</p></div><main>' +
+      (items || '<div class="empty">Todavía no hay días guardados. Cada vez que toques <b>Empezar día nuevo</b>, la hoja se guarda aquí.</div>') +
+      (items ? '<p class="hint" style="margin:4px 4px 0">Los días se quedan guardados en este teléfono y no se borran solos.</p>' : '') + '</main>';
+  }
+  function vDia(){
+    var it = buscarDia(diaSel); if(!it){ view = 'historial'; return vHist(); }
+    return sub(it.tipo === 'hoy' ? 'Hoja de hoy' : 'Historial', fechaLarga(it.fecha), 'historial') + '<main>' +
+      (it.tipo === 'inv' ? '<div class="note">' + ic.info + '<span>De este día solo quedó guardado el inventario. Desde esta versión se guarda la hoja completa de cada día.</span></div>' : '') +
+      (it.tipo === 'hoy' ? '<div class="note">' + ic.info + '<span>Esta es la hoja en curso. Para cambiarla, ve a <b>Inicio</b>.</span></div>' : '') +
+      '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>' +
+      '<pre class="res">' + esc(textoDia(it)) + '</pre></main>' +
+      '<div class="dock"><button type="button" class="btn yel" data-act="wa">' + ic.send + 'Enviar por WhatsApp</button>' +
+      '<div class="row2"><button type="button" class="btn ghost" data-act="copy">Copiar resumen</button>' +
+      (navigator.share ? '<button type="button" class="btn ghost" data-act="share">Compartir…</button>' : '<button type="button" class="btn ghost" data-act="tab" data-v="historial">Volver</button>') + '</div></div>';
+  }
   function vConfig(){
     var nombre = lsGet(NOMBRE);
     return '<div class="ptitle"><h1>Configuración</h1><p>Así se ve la app en este teléfono.</p></div><main>' + PLR.html() +
@@ -702,9 +773,9 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function render(){
     var nombre = lsGet(NOMBRE), h;
     if(!nombre || editName) h = vWelcome();
-    else h = (({home:vHome, config:vConfig, salida:vSalida, inv:vInv, acts:vActs, reg:vReg, invFin:vInvFin, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
-    var conNav = !!nombre && !editName && (view === 'home' || view === 'config');
-    if(conNav) h += PLR.nav([['home','inicio'],['config','config']], view);
+    else h = (({home:vHome, config:vConfig, historial:vHist, dia:vDia, salida:vSalida, inv:vInv, acts:vActs, reg:vReg, invFin:vInvFin, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
+    var conNav = !!nombre && !editName && (view === 'home' || view === 'config' || view === 'historial');
+    if(conNav) h += PLR.nav([['home','inicio'],['historial','historial'],['config','config']], view);
     $app.className = conNav ? 'nav' : '';
     $app.innerHTML = h;
     var f = $app.querySelector('[data-focus]'); if(f) f.focus();
@@ -741,12 +812,22 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     b.hidden = false; b.scrollIntoView({block:'nearest'});
   }
 
+  function textoActual(){ if(view === 'dia'){ var it = buscarDia(diaSel); if(it) return textoDia(it); } return resumen(); }
+  function marcarEnviado(){
+    if(view === 'dia'){
+      var it = buscarDia(diaSel); if(!it || it.tipo === 'inv') return;
+      if(it.tipo === 'hoja'){ var ds = dias(); ds.forEach(function(d){ if(d.id === it.id) d.data.enviada = true; }); guardarDias(ds); return; }
+    }
+    S.enviada = true; save();
+  }
+
   /* ---------- eventos ---------- */
   document.addEventListener('click', function(e){
     var b = e.target.closest('[data-act]'); if(!b) return;
     var a = b.dataset.act;
     if(a === 'home') ir('home');
     else if(a === 'go' || a === 'tab') ir(b.dataset.v);
+    else if(a === 'dia'){ diaSel = b.dataset.id; ir('dia'); }
     else if(a === 'editName'){ editName = true; render(); }
     else if(a === 'cancelName'){ editName = false; render(); }
     else if(a === 'inc'){
@@ -761,19 +842,25 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     else if(a === 'delOther'){ S.otros.splice(+b.dataset.i, 1); save(); render(); }
     else if(a === 'nuevoDia'){
       var q = invQuedan();
-      if(!confirm('¿Empezar un día nuevo? Se borra esta hoja (el nombre y el historial de inventario se quedan).' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan al día nuevo.' : ''))) return;
+      if(!confirm('¿Empezar un día nuevo? Esta hoja se guarda en el Historial y empiezas una en blanco.' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan al día nuevo.' : ''))) return;
       if(S.ayer !== '' || S.llego || S.vendidos !== ''){
         var hs = hist().filter(function(d){ return d.fecha !== S.fecha; });
         hs.push({fecha:S.fecha, ayer:ent(S.ayer), rejas:ent(S.rejas), porReja:ent(S.porReja), llegaron:llegaron(), muertos:ent(S.muertos), danados:ent(S.danados), vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, repuestos:ent(S.repuestos), muertosRuta:ent(S.muertosRuta), quedan:q});
-        lsSet(HIST, JSON.stringify(hs.slice(-90)));
+        lsSet(HIST, JSON.stringify(hs.slice(-400)));
+      }
+      if(hojaUsada(S)){
+        var ds = dias(), copia = JSON.parse(JSON.stringify(S));
+        copia.chofer = copia.chofer || lsGet(NOMBRE) || '';
+        ds.push({id:'d' + Date.now().toString(36), guardado:Date.now(), data:copia});
+        guardarDias(ds);
       }
       var acts = S.acts.filter(function(x){ return x.c; }).map(function(x){ return {n:x.n, d:false, c:true}; });
       S = blank(); S.acts = S.acts.concat(acts); if(q != null && q >= 0) S.ayer = String(q); save(); ir('home'); toast('Hoja nueva lista');
     }
-    else if(a === 'copy'){ copyText(resumen(), function(ok){ toast(ok ? 'Resumen copiado' : 'No se pudo copiar'); }); }
-    else if(a === 'share'){ navigator.share({title:'Control operativo ' + fmtDate(S.fecha), text:resumen()}).catch(function(){}); }
+    else if(a === 'copy'){ copyText(textoActual(), function(ok){ if(ok) marcarEnviado(); toast(ok ? 'Resumen copiado' : 'No se pudo copiar'); }); }
+    else if(a === 'share'){ var itS = view === 'dia' ? buscarDia(diaSel) : null; navigator.share({title:'Control operativo ' + fmtDate(itS ? itS.fecha : S.fecha), text:textoActual()}).then(marcarEnviado, function(){}); }
     else if(a === 'wa'){
-      var txt = resumen(), copied = null;
+      var txt = textoActual(), copied = null; marcarEnviado();
       copyText(txt, function(ok){ copied = ok; });
       if(IN_WEBVIEW){ setTimeout(function(){ waHelp(copied !== false); }, 60); return; }
       var left = false;
