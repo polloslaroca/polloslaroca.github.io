@@ -334,7 +334,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 
 /* movimiento "elástico" al tocar */
 [data-estilo="cristal"] :is(.btn,.rb,.back,.x,.step,.opt,.choice button,.tabs button){transition:transform .35s cubic-bezier(.3,1.6,.5,1),background-color .2s,box-shadow .2s}
-[data-estilo="cristal"] :is(.btn,.rb,.back,.x,.opt,.choice button):active:not(:disabled){transform:scale(.94)}
+[data-estilo="cristal"] :is(.btn,.rb,.back,.x,.opt,.choice button):active:not(:disabled){transform:scale(.96)}
 [data-estilo="cristal"] .step:active{transform:scale(.98)}
 
 /* encabezado: vidrio oscuro flotante */
@@ -442,6 +442,34 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 [data-estilo="cristal"] :is(.av,.nv){box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
 [data-estilo="cristal"] .precio-row{border-top-color:var(--hair)}
 [data-estilo="cristal"] .sheet :is(.sug,.hist,.cat){background:var(--glass-hi);box-shadow:var(--spec)}
+
+/* ---------- animaciones suaves y cortas (solo opacidad y movimiento: no pesan) ---------- */
+:root{--ease:cubic-bezier(.2,.8,.2,1)}
+@keyframes plr-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes plr-der{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@keyframes plr-izq{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@keyframes plr-fade{from{opacity:0}to{opacity:1}}
+@keyframes plr-sheet{from{opacity:.4;transform:translateY(28px)}to{opacity:1;transform:none}}
+@keyframes plr-toast{from{opacity:0;transform:translate(-50%,8px) scale(.97)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes plr-pill{from{transform:scale(.85);opacity:.5}to{transform:none;opacity:1}}
+/* al cambiar de pantalla */
+#app.anim-tab > :not(.tabs):not(.dock){animation:plr-up .22s var(--ease) both}
+#app.anim-der > :not(.tabs):not(.dock){animation:plr-der .22s var(--ease) both}
+#app.anim-izq > :not(.tabs):not(.dock){animation:plr-izq .22s var(--ease) both}
+#app:is(.anim-tab,.anim-der,.anim-izq) > .dock{animation:plr-fade .22s var(--ease) both}
+#app.anim-tab .tabs button[aria-current="page"] .ico,
+[data-estilo="cristal"] #app.anim-tab .tabs button[aria-current="page"]{animation:plr-pill .22s var(--ease) both}
+/* hojas que suben y avisos */
+.scrim{animation:plr-fade .18s ease-out both}
+.sheet{animation:plr-sheet .24s var(--ease) both}
+.toast{animation:plr-toast .2s var(--ease) both}
+/* botones: se hunden un poquito al tocarlos */
+:is(.btn,.rb,.back,.x,.opt,.choice button,.step,.hist,.chip,.sug,.venta,.locbtn,.hbtn,.tabs button){transition:transform .14s var(--ease),background-color .18s,border-color .18s,color .18s,box-shadow .18s}
+:is(.btn,.rb,.back,.x,.opt,.choice button,.chip,.locbtn,.hbtn):active:not(:disabled){transform:scale(.96)}
+:is(.step,.hist,.sug,.venta):active{transform:scale(.985)}
+.tabs .ico{transition:background-color .18s,color .18s}
+[data-estilo="cristal"] :is(.btn,.rb,.back,.x,.step,.opt,.choice button,.tabs button,.sug,.venta,.hist,.chip,.locbtn,.hbtn){transition:transform .2s cubic-bezier(.3,1.25,.5,1),background-color .18s,box-shadow .18s,color .18s}
+[data-estilo="cristal"] .tabs button:active{transform:scale(1.03)}
 </style>
 <script>
 /* Configuración: modo claro/oscuro, color, tamaño y tipo de letra. Se guarda solo en este teléfono. */
@@ -517,7 +545,10 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       h += '<button type="button" data-act="tab" data-v="' + v + '"' + (v === cur ? ' aria-current="page"' : '') + '><span class="ico">' + IC[ic] + '</span>' + NOMBRES[ic] + '</button>'; }
     return h + '</nav>';
   }
-  window.PLR = {get:get, set:set, apply:apply, html:html, nav:nav};
+  /* animación corta al cambiar de pantalla: c = 'anim-tab' | 'anim-der' | 'anim-izq' */
+  var tAnim;
+  function animar(el, c){ if(!el || !c) return; el.classList.remove('anim-tab','anim-der','anim-izq'); el.classList.add(c); clearTimeout(tAnim); tAnim = setTimeout(function(){ el.classList.remove(c); }, 300); }
+  window.PLR = {get:get, set:set, apply:apply, html:html, nav:nav, animar:animar};
   apply();
 })();
 </script>
@@ -942,7 +973,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.3.0';
+  const VERSION = '2.4.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1160,12 +1191,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <button type="button" class="btn dashed" data-aj-reset>Dejarla como venía</button>
       <p class="ver">Pollos La Roca · Cargador · Versión ${VERSION}</p></main>`;
   }
+  let ultimaVista = null;
   function render() {
     const bienvenida = !nombre() || editName;
     let h = bienvenida ? vWelcome() : tab === 'historial' ? vHist() : tab === 'config' ? vConfig() : vHome();
     if (!bienvenida) h += PLR.nav([['inicio', 'inicio'], ['historial', 'historial'], ['config', 'config']], tab);
     $('#app').className = bienvenida ? '' : 'nav';
     $('#app').innerHTML = h;
+    const clave = bienvenida ? 'bienvenida' : tab;
+    if (clave !== ultimaVista) { if (ultimaVista !== null) PLR.animar($('#app'), 'anim-tab'); ultimaVista = clave; }
     const f = $('#app [data-focus]'); if (f) f.focus();
     if (nombre() && !editName && tab === 'inicio') prepararInstalar();
   }
