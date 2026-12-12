@@ -981,7 +981,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.9.2';
+  const VERSION = '2.9.3';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1221,7 +1221,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return `<div class="card" id="cNube"><h2>Conexión con Pollos La Roca</h2><p class="muted2">Entra con la cuenta del cargador y tus hojas llegan solas a Pollos La Roca. Solo se pide una vez; aunque no haya señal, la app sigue funcionando igual.</p>
       <form class="nubeform" id="fNube" novalidate>
       <label class="f" for="nCorreo">Correo<input class="in" id="nCorreo" type="email" autocomplete="username" autocapitalize="off" inputmode="email" style="font-size:18px"></label>
-      <label class="f" for="nClave">Contraseña<input class="in" id="nClave" type="password" autocomplete="current-password" style="font-size:18px"></label>
+      <label class="f" for="nClave">Contraseña<span style="display:flex;gap:8px"><input class="in" id="nClave" type="password" autocomplete="current-password" style="font-size:18px;flex:1"><button type="button" class="btn ghost sm" data-ver style="flex:none;padding:0 14px">Ver</button></span></label>
       ${nubeErr ? `<div class="nubeerr" role="alert">${esc(nubeErr)}</div>` : ''}
       <button type="submit" class="btn dark" ${nubeEntrando ? 'disabled' : ''}>${nubeEntrando ? 'Entrando…' : 'Entrar'}</button></form></div>`;
   }
@@ -1542,6 +1542,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (t.id === 'q') { q = t.value; $('#sugs').innerHTML = sugsHtml(); return; }
     if (t.dataset.bind === 'chofer') { hoja.chofer = t.value; ls.set(K.chofer, t.value.trim()); tocar(); }
   });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-ver]'); if (!b) return; const i = $('#nClave'); const ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver'; });
   document.addEventListener('submit', e => {
     if (e.target.id === 'fNube') {
       e.preventDefault();

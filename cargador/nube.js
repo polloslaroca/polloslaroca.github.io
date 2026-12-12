@@ -95,7 +95,11 @@ window.NUBEC = (() => {
     init(cb) { alCambiar = cb || alCambiar; if (meta.activa) { poner(navigator.onLine ? 'conectando' : 'sinred'); arrancar().catch((e) => poner('sinred', mensaje(e))); } },
     async entrar(correo, clave) {
       poner('conectando');
-      try { await arrancar(); await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave); }
+      try {
+        await arrancar(); const c = await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave);
+        const r = await conTiempo(FBx.getDoc(FBx.doc(db, 'roles', c.user.uid)), 8000); const ro = r.exists() ? r.data().rol : null;
+        if (ro !== 'cargador' && ro !== 'admin') { await FBx.signOut(auth); throw Object.assign(new Error('Esta cuenta todavía no tiene permiso de cargador.'), { code: 'sin-rol' }); }
+      }
       catch (e) { const m = /network|unavailable/.test((e && e.code) || '') ? 'Para entrar necesitas señal.' : mensaje(e); poner('error', m); throw new Error(m); }
     },
     async salir() { meta.activa = false; guardarMeta(); if (auth) await FBx.signOut(auth); poner('apagado'); },
