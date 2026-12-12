@@ -353,6 +353,8 @@ body,.card,.it,.tile,.btn,.in,.search,.chip,.sheet,.tabs,.hero{transition:backgr
 .nbig.aldia{background:var(--green);color:#fff}.nbig.error{background:var(--red);color:#fff}.nbig.subiendo{background:var(--yellow);color:var(--on-acc)}
 .fent{display:flex;flex-direction:column;gap:10px}
 
+.logo.pulso{animation:latido 1.4s ease-in-out infinite}
+
 </style>
 </head>
 <body>
@@ -1665,6 +1667,7 @@ const NUBE = (() => {
   let FBx = null, app = null, auth = null, db = null, usuario = null, rol = null;
   let h = null; // ganchos de la app: obtener, aplicar, alCambiar, preguntar
   let estado = 'apagado', detalle = '', ultimoOk = null, timer = null, desuscribir = [], listo = false, aplicando = false;
+  let sesion = 'apagada'; // apagada (nunca entró) · cargando · dentro · fuera · sinsdk (sin señal y sin la conexión guardada)
   const meta = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } })();
   if (!meta.dispositivo) meta.dispositivo = 'd' + Math.random().toString(36).slice(2, 10);
   const guardarMeta = () => { try { localStorage.setItem(LS, JSON.stringify(meta)); } catch (e) {} };
@@ -1701,6 +1704,7 @@ const NUBE = (() => {
     carga = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'firebase.min.js'; s.onload = ok; s.onerror = () => { carga = null; mal(new Error('No se pudo cargar la conexión. Abre la app una vez con internet.')); }; document.head.appendChild(s); });
     return carga;
   }
+  const conTiempo = (p, ms) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(Object.assign(new Error('timeout'), { code: 'unavailable' })), ms))]);
   async function arrancar() {
     if (app) return;
     await cargarSDK(); FBx = window.FB;
@@ -1710,14 +1714,17 @@ const NUBE = (() => {
     catch (e) { db = FBx.initializeFirestore(app, { localCache: FBx.memoryLocalCache() }); }
     FBx.onAuthStateChanged(auth, async (u) => {
       usuario = u;
-      if (!u) { rol = null; parar(); poner(meta.activa ? 'salio' : 'apagado'); return; }
+      if (!u) { rol = null; parar(); sesion = meta.activa || meta.uid ? 'fuera' : 'apagada'; poner('apagado'); return; }
       try {
         poner('conectando');
-        const r = await FBx.getDoc(FBx.doc(db, 'roles', u.uid)); rol = r.exists() ? r.data().rol : null;
-        if (rol !== 'admin') { poner('error', 'Esta cuenta no es de Oficina (es de ' + (rol || 'nadie') + ').'); await FBx.signOut(auth); return; }
+        // el rol se guarda en el teléfono: sin señal se sigue usando el último conocido
+        try { const r = await conTiempo(FBx.getDoc(FBx.doc(db, 'roles', u.uid)), 6000); rol = r.exists() ? r.data().rol : null; meta.rol = rol; }
+        catch (e) { if (meta.uid === u.uid && meta.rol) rol = meta.rol; else throw e; }
+        if (rol !== 'admin') { sesion = 'fuera'; poner('error', 'Esta cuenta no es de Oficina (es de ' + (rol || 'nadie') + ').'); await FBx.signOut(auth); return; }
         meta.activa = true; meta.correo = u.email; guardarMeta();
+        sesion = 'dentro'; poner(navigator.onLine ? 'conectando' : 'sinred');
         await primeraVez(); escuchar();
-      } catch (e) { console.error(e); poner(navigator.onLine ? 'error' : 'sinred', mensaje(e)); }
+      } catch (e) { console.error(e); if (meta.uid === u.uid) { sesion = 'dentro'; escuchar(); } poner(navigator.onLine ? 'error' : 'sinred', mensaje(e)); }
     });
   }
 
@@ -1728,7 +1735,7 @@ const NUBE = (() => {
     const hayNube = remota && remota.exists();
     const local = h.obtener();
     const hayLocal = local && (local.ventas.length || local.clientes.length);
-    if (meta.uid === usuario.uid && meta.subido) return; // este dispositivo ya estaba ligado
+    if (meta.uid === usuario.uid && meta.subido) return; // este dispositivo ya estaba ligado a esta cuenta
     if (!hayNube) { meta.uid = usuario.uid; meta.subido = {}; guardarMeta(); if (hayLocal) await subirYa(); return; }
     if (!hayLocal) { meta.uid = usuario.uid; meta.subido = {}; guardarMeta(); return; } // se baja con escuchar()
     const eleccion = await h.preguntar(); // 'nube' | 'telefono'
@@ -1779,10 +1786,10 @@ const NUBE = (() => {
   function parar() { desuscribir.forEach((f) => { try { f(); } catch (e) {} }); desuscribir = []; listo = false; }
 
   /* --- subir lo que cambió --- */
-  function pendientes() { if (!h) return 0; const p = partir(h.obtener()), s = meta.subido || {}; let n = 0; Object.keys(p).forEach((k) => p[k] !== s[k] && n++); Object.keys(s).forEach((k) => !(k in p) && n++); return n; }
+  function pendientes() { if (!h || !h.obtener()) return 0; const p = partir(h.obtener()), s = meta.subido || {}; let n = 0; Object.keys(p).forEach((k) => p[k] !== s[k] && n++); Object.keys(s).forEach((k) => !(k in p) && n++); return n; }
   function programar(ms) { if (!usuario || rol !== 'admin' || aplicando) return; clearTimeout(timer); timer = setTimeout(subirYa, ms === undefined ? 1200 : ms); }
   async function subirYa() {
-    if (!usuario || rol !== 'admin') return;
+    if (!usuario || rol !== 'admin' || !h.obtener()) return;
     const p = partir(h.obtener()); const s = meta.subido || {};
     const cambios = Object.keys(p).filter((k) => p[k] !== s[k]), borrar = Object.keys(s).filter((k) => !(k in p));
     if (!cambios.length && !borrar.length) { if (listo) poner(navigator.onLine ? 'aldia' : 'sinred'); return; }
@@ -1810,16 +1817,21 @@ const NUBE = (() => {
   window.addEventListener('offline', () => { if (usuario) poner('sinred'); });
 
   return {
-    init(ganchos) { h = ganchos; if (meta.activa) arrancar().catch((e) => poner('error', mensaje(e))); },
+    init(ganchos) {
+      h = ganchos;
+      if (meta.activa) { sesion = 'cargando'; arrancar().catch((e) => { sesion = 'sinsdk'; poner('sinred', mensaje(e)); }); }
+      else if (meta.uid) { sesion = 'fuera'; arrancar().catch(() => {}); }
+    },
     async entrar(correo, clave) {
       poner('conectando'); await arrancar();
       try { await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave); return true; }
       catch (e) { const m = /network/.test((e && e.code) || '') ? 'Sin internet: para entrar necesitas señal.' : mensaje(e); poner('error', m); throw new Error(m); }
     },
-    async salir() { await subirYa().catch(() => {}); meta.activa = false; meta.subido = {}; delete meta.uid; guardarMeta(); if (auth) await FBx.signOut(auth); poner('apagado'); },
+    // salir: los datos se quedan en el teléfono y al volver a entrar con la misma cuenta sigue donde iba
+    async salir() { await subirYa().catch(() => {}); meta.activa = false; guardarMeta(); sesion = 'fuera'; if (auth) await FBx.signOut(auth); poner('apagado'); },
     async restablecer(correo) { await arrancar(); await FBx.sendPasswordResetEmail(auth, correo.trim()); },
     programar, subirYa,
-    estado: () => ({ estado, detalle, correo: (usuario && usuario.email) || meta.correo || '', conectado: !!usuario && rol === 'admin', ultimoOk, pendientes: usuario ? pendientes() : 0, activa: !!meta.activa }),
+    estado: () => ({ estado, detalle, sesion, listo, correo: (usuario && usuario.email) || meta.correo || '', conectado: !!usuario && rol === 'admin', ultimoOk, pendientes: usuario ? pendientes() : 0, activa: !!meta.activa }),
     _partir: partir, _juntar: juntar,
   };
 })();
@@ -1827,11 +1839,27 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
   const $sheet = document.getElementById('sheet');
+
+  /* ---------- recordar dónde estabas al recargar ---------- */
+  const VISTA = 'pollos-oficina-vista';
+  function guardarVista() {
+    try { sessionStorage.setItem(VISTA, JSON.stringify({ tab: ui.tab, sub: ui.sub, fechas: ui.fechas, filtros: ui.filtros, mes: ui.mes, clienteId: ui.clienteId, buscar: ui.buscar, y: scrollY,
+      hoja: FS && FS.tipo && F[FS.tipo] ? { tipo: FS.tipo, id: FS.id, draft: FS.draft, verPago: FS.verPago } : FS && FS.tipo === 'galera' ? { tipo: 'galera', fecha: FS.fecha, draft: FS.draft } : null })); } catch (e) {}
+  }
+  function recuperarVista() {
+    let v = null; try { v = JSON.parse(sessionStorage.getItem(VISTA) || 'null'); } catch (e) {}
+    if (!v) return null;
+    Object.assign(ui, { tab: v.tab || 'inicio', sub: v.sub || null, fechas: v.fechas || {}, filtros: v.filtros || {}, mes: v.mes || null, clienteId: v.clienteId, buscar: v.buscar || '' });
+    if (ui.sub) history.replaceState({ sub: ui.sub, tab: ui.tab }, '');
+    return v;
+  }
+  window.addEventListener('pagehide', () => guardarVista());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarVista(); });
 
   /* ---------- formato ---------- */
   const fmt0 = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 });
@@ -1852,6 +1880,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   /* ---------- estado ---------- */
   let S = null; let R = null; let V = null;
   const ui = { tab: 'inicio', sub: null, fechas: {}, filtros: {}, buscar: '', mes: null };
+  try { if (sessionStorage.getItem('pollos-oficina-sincuenta')) ui.sinCuenta = true; } catch (e) {}
   const D = () => S.datos;
   function recalcular() {
     R = ENG.calc(D(), { hasta: hoyISO() });
@@ -2040,7 +2069,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   let ignorarPop = false;
   function marcarHoja() { if (!(history.state && history.state.hoja)) history.pushState({ hoja: 1, sub: ui.sub }, ''); }
   function cerrarHoja(desdePop) {
-    FS = null; document.body.style.overflow = '';
+    FS = null; document.body.style.overflow = ''; setTimeout(guardarVista, 0);
     const sc = $sheet.querySelector('.scrim');
     if (sc && conAnim()) { sc.classList.remove('entra'); sc.classList.add('sale'); setTimeout(() => { if (!FS) { $sheet.hidden = true; $sheet.innerHTML = ''; } }, 210); }
     else { $sheet.hidden = true; $sheet.innerHTML = ''; }
@@ -2643,10 +2672,13 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   /* ---------- cuenta y nube ---------- */
   function chipNube() {
     const e = NUBE.estado();
-    const t = { apagado: ['○', 'Solo en este teléfono'], salio: ['○', 'Sin cuenta'], conectando: ['◌', 'Conectando…'], subiendo: ['↑', 'Subiendo…'], aldia: ['✓', 'En la nube'], sinred: ['⚠', 'Sin internet · guardado aquí'], error: ['!', 'Revisa la nube'] }[e.estado] || ['○', ''];
+    const t = { apagado: ['○', 'Solo en este teléfono'], conectando: ['◌', 'Conectando…'], subiendo: ['↑', 'Guardando en la nube…'], aldia: ['✓', 'Guardado en la nube'], sinred: ['⚠', 'Sin señal · se sube al volver'], error: ['!', 'Revisa la nube'] }[e.estado] || ['○', ''];
     return `<span class="nd ${e.estado}" aria-hidden="true">${t[0]}</span><span>${t[1]}</span>`;
   }
+  let ultimaSesion = '';
   function pintarNube() {
+    const n = NUBE.estado();
+    if (n.sesion + (n.listo ? '1' : '0') !== ultimaSesion && !(document.activeElement && document.activeElement.matches('#nCorreo,#nClave'))) { render(); return; }
     const c = document.getElementById('nchip'); if (c) c.innerHTML = chipNube();
     if (ui.sub === 'nube' && !document.activeElement.matches('#nCorreo,#nClave')) { const y = scrollY; render(); scrollTo(0, y); }
   }
@@ -2662,7 +2694,13 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       ${e.conectado ? `<div class="card"><div class="row" style="align-items:center"><span class="nbig ${e.estado}">${e.estado === 'aldia' ? '✓' : e.estado === 'sinred' ? '⚠' : e.estado === 'error' ? '!' : '↑'}</span><div style="flex:3"><h2>${e.estado === 'aldia' ? 'Todo está en la nube' : e.estado === 'sinred' ? 'Sin internet' : e.estado === 'error' ? 'Hubo un problema' : 'Subiendo cambios…'}</h2><span class="muted">${esc(e.correo)}</span></div></div>
           ${e.estado === 'error' ? `<div class="note red">${esc(e.detalle)}</div>` : e.estado === 'sinred' ? '<div class="note">Lo que captures se guarda en el teléfono y se sube solo cuando vuelva la señal.</div>' : ''}
           <div class="kv"><span>Última vez sincronizado</span><b>${hace(e.ultimoOk)}</b></div><div class="kv"><span>Cambios por subir</span><b>${e.pendientes}</b></div>
-          <div class="row"><button class="btn soft" data-act="subirNube">Subir ahora</button><button class="btn redl" data-act="salirNube">Salir de la cuenta</button></div></div>
+          <div class="row"><button class="btn soft" data-act="subirNube">Subir ahora</button><button class="btn redl" data-act="salirNube">Salir de la cuenta</button></div>
+          <p class="muted" style="margin:0">Si sales, tus datos se quedan en este teléfono pero la app te va a pedir la contraseña para volver a verlos.</p></div>
+        <div class="card"><h2>¿Qué significa cada aviso?</h2>
+          <div class="kv"><span>✓ Guardado en la nube</span><b>Todo está respaldado</b></div>
+          <div class="kv"><span>↑ Guardando en la nube…</span><b>Subiendo lo último</b></div>
+          <div class="kv"><span>⚠ Sin señal</span><b>Se guardó en el teléfono y se sube solo al volver la señal</b></div>
+          <p class="muted" style="margin:0">Sin señal puedes seguir capturando normal: no se pierde nada. La sesión no se cierra sola; solo si tocas «Salir de la cuenta».</p></div>
         <div class="note">Puedes abrir Oficina en otro teléfono o en la compu con la misma cuenta y ver lo mismo. Si capturas en dos al mismo tiempo, gana el último cambio que llegue.</div>`
       : `<div class="card"><h2>Entra con tu cuenta</h2><p class="muted" style="margin:0">Tus datos se guardan en la nube (Firebase) y se ven igual en cualquier teléfono o en la compu. Sin señal sigue funcionando y sube después.</p>${formEntrar()}
           <p class="muted" style="margin:0">Si se te olvida la contraseña, se cambia en la consola de Firebase → Authentication.</p></div>`}
@@ -2774,20 +2812,35 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     toast(`Listo: ${tot.ventas} ventas, ${tot.gastos} gastos${tot.lote ? ', ' + tot.lote + ' lote' + (tot.lote > 1 ? 's' : '') : ''}${tot.clientes ? ', ' + tot.clientes + ' clientes nuevos' : ''}`);
   }
 
+  H.abriendo = (txt) => `<div class="welcome" style="align-items:center;text-align:center"><img class="logo pulso" src="icons/icon-192.png" alt=""><p>${esc(txt)}</p></div>`;
+  H.entrar = () => {
+    const n = NUBE.estado(); const sinRed = !navigator.onLine;
+    return `<div class="welcome"><img class="logo" src="icons/icon-192.png" alt="">
+      <h1>Entra a Oficina</h1><p>${n.sesion === 'fuera' && S ? 'Saliste de tu cuenta. Tus datos siguen en este teléfono: entra para verlos.' : 'Con tu cuenta, tus datos quedan guardados en la nube y los ves en cualquier teléfono o en la compu.'}</p>
+      ${formEntrar()}
+      ${sinRed ? `<div class="note">No hay señal. Para entrar la primera vez necesitas internet.${S ? '' : ''}</div>${S ? '<button class="btn ghost full" data-act="sinCuenta">Seguir sin cuenta por ahora</button>' : ''}` : ''}
+      ${!S && n.sesion === 'apagada' ? '<button class="btn ghost full" data-act="sinCuenta" style="margin-top:6px">Usar sin cuenta (solo en este teléfono)</button>' : ''}
+      <p class="ver">Versión ${VERSION}</p></div>`;
+  };
   H.bienvenida = () => `<div class="welcome"><img class="logo" src="icons/icon-192.png" alt="">
     <h1>Oficina · Pollos La Roca</h1><p>El control del negocio en tu teléfono: pedidos, ventas, galera, corte y resumen de cualquier mes. Funciona sin señal.</p>
-    <p>Para empezar, carga tu Excel del mes (el <b>Pollos_La_Roca_…xlsx</b>) o un respaldo de la app. Trae tus clientes, precios y lo que ya llevas capturado.</p>
+    <p>${NUBE.estado().conectado ? 'Ya entraste a tu cuenta. ' : ''}Para empezar, carga tu Excel del mes (el <b>Pollos_La_Roca_…xlsx</b>) o un respaldo de la app. Trae tus clientes, precios y lo que ya llevas capturado.</p>
     <label class="btn dark full" style="cursor:pointer">Cargar mi Excel<input type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-act="importarExcel" hidden></label>
     <label class="btn ghost full" style="cursor:pointer">Cargar un respaldo (.json)<input type="file" accept=".json,application/json" data-act="importarJSON" hidden></label>
     <button class="btn ghost full" data-act="empezarVacio">Empezar en blanco</button>
-    <div class="card" style="margin-top:6px"><h2>¿Ya la usas en otro teléfono?</h2><p class="muted" style="margin:0">Entra con tu cuenta y se bajan tus datos de la nube.</p>${formEntrar()}</div>
+    ${NUBE.estado().conectado ? `<p class="muted">Entraste como ${esc(NUBE.estado().correo)}. Tu cuenta todavía no tiene datos en la nube: lo que cargues aquí se sube solo.</p>` : ''}
     <p class="ver">Versión ${VERSION}</p></div>`;
 
   /* ---------- render ---------- */
   const TABS = [['inicio', 'Inicio'], ['captura', 'Capturar'], ['ruta', 'Ruta'], ['corte', 'Corte'], ['mas', 'Más']];
   function render() {
     const $nav = document.getElementById('nav');
+    const n = NUBE.estado(); ultimaSesion = n.sesion + (n.listo ? '1' : '0');
+    if (n.sesion === 'cargando') { $app.className = 'nonav'; $app.innerHTML = H.abriendo('Abriendo tu cuenta…'); $nav.hidden = true; return; }
+    if ((n.sesion === 'fuera' || (n.sesion === 'apagada' && !window.SEED)) && !ui.sinCuenta) { $app.className = 'nonav'; $app.innerHTML = H.entrar(); $nav.hidden = true; return; }
+    if (!S && n.conectado && !n.listo) { $app.className = 'nonav'; $app.innerHTML = H.abriendo('Bajando tus datos de la nube…'); $nav.hidden = true; return; }
     if (!S) { $app.className = 'nonav'; $app.innerHTML = H.bienvenida(); $nav.hidden = true; return; }
+    guardarVista();
     const vista = ui.sub || ui.tab;
     $app.className = (ui.entrando ? 'entrando' : '') + (vista === 'clientes' ? ' conbusca' : '');
     ui.entrando = false;
@@ -2804,7 +2857,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     pintarInstalar(); contarNumeros();
   }
   let profundidad = 0;
-  function empujar(sub) { history.pushState({ sub }, ''); profundidad++; }
+  function empujar(sub) { history.pushState({ sub, tab: ui.tab }, ''); profundidad++; }
   function volverAlTope() { if (profundidad > 0) { ignorarPop = true; history.go(-profundidad); profundidad = 0; } }
   const conAnim = () => document.documentElement.getAttribute('data-anim') !== 'no' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* cambia de pantalla con transición: desliza hacia adelante/atrás o funde entre pestañas */
@@ -2840,7 +2893,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (ignorarPop) { ignorarPop = false; return; }
     if (FS) { cerrarHoja(true); return; }
     profundidad = Math.max(0, profundidad - 1);
-    navegar(() => { ui.sub = (history.state && history.state.sub) || null; ui.confBorrar = ui.confCerrar = false; }, 'atras');
+    navegar(() => { const st = history.state || {}; ui.sub = st.sub || null; if (st.tab) ui.tab = st.tab; ui.confBorrar = ui.confCerrar = false; }, 'atras');
   });
 
   /* ---------- eventos ---------- */
@@ -2905,6 +2958,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       else { guardar(); render(); }
       if (n.hecha) toast('¡Hecho! ✓'); return;
     }
+    if (a === 'sinCuenta') { ui.sinCuenta = true; try { sessionStorage.setItem('pollos-oficina-sincuenta', '1'); } catch (e) {} render(); return; }
     if (a === 'subirNube') { NUBE.subirYa(); toast('Subiendo…'); return; }
     if (a === 'salirNube') { if (!ui.confSalir) { ui.confSalir = true; t.textContent = 'Toca otra vez para salir'; return; } ui.confSalir = false; await NUBE.salir(); toast('Saliste de la cuenta. Los datos siguen en este teléfono.'); render(); return; }
     if (a === 'limpiarBusca') { ui.buscar = ''; render(); return; }
@@ -2935,7 +2989,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (t.id === 'pq' && FS && FS.picker) { FS.picker.q = t.value; pintarPicker(true); return; }
     if (t.id === 'cq') { ui.buscar = t.value; document.getElementById('clist').innerHTML = clientesLista(clientesFiltrados()); return; }
     if (t.dataset.k && FS) {
-      leerCampo(t);
+      leerCampo(t); clearTimeout(window.__gv); window.__gv = setTimeout(guardarVista, 400);
       if (FS.tipo === 'galera') { const tmp = ENG.calc({ ...D(), galera: { ...D().galera, [FS.fecha]: FS.draft } }).galeraDe[FS.fecha]; $sheet.querySelector('#prev').innerHTML = galeraPrev(tmp); return; }
       const FD = F[FS.tipo]; const p = $sheet.querySelector('#prev'); if (p && FD.prev) p.innerHTML = FD.prev(FS.draft);
       FD.campos.forEach((f) => { const h = f.hint && $sheet.querySelector('#h_' + f.k); if (h) h.textContent = f.hint(FS.draft); });
@@ -3073,7 +3127,16 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       if (files.length && S) { ui.sub = 'pdf'; empujar('pdf'); leerPdfs(files); }
     } catch (e) { console.error(e); }
   }
-  aplicarAj(leerAj()); cargar(); ui.entrando = true; render(); recibirCompartidos();
+  aplicarAj(leerAj()); cargar();
+  const vista0 = recuperarVista();
+  if (vista0 && S) { V = R.mes(ui.mes || R.mesesConDatos[R.mesesConDatos.length - 1] || hoyISO().slice(0, 7)); if (!ui.mes) ui.mes = V.ym; }
+  ui.entrando = true; render(); recibirCompartidos();
+  if (vista0 && S && document.getElementById('nav') && !document.getElementById('nav').hidden) {
+    requestAnimationFrame(() => scrollTo(0, vista0.y || 0));
+    const h0 = vista0.hoja;
+    if (h0 && h0.tipo === 'galera') { FS = { tipo: 'galera', fecha: h0.fecha, draft: h0.draft || {} }; marcarHoja(); pintarGalera(true); }
+    else if (h0 && F[h0.tipo] && (!h0.id || (D()[h0.tipo] || []).some((x) => x.id === h0.id))) { FS = { tipo: h0.tipo, id: h0.id, draft: h0.draft || {}, borrar: false, picker: null, verPago: h0.verPago }; marcarHoja(); pintarForm(true); }
+  }
   window.__app = { get S() { return S; }, get R() { return R; }, ui, render };
 })();
 
