@@ -1847,7 +1847,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.8.2';
+  const VERSION = '1.8.3';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2694,7 +2694,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   }
   const formEntrar = () => `<form class="fent" data-act="entrar" autocomplete="on">
       <div class="fld"><label for="nCorreo">Correo</label><input class="in" id="nCorreo" type="email" autocomplete="username" inputmode="email" placeholder="coo@pollos.com" value="${esc(NUBE.estado().correo || '')}"></div>
-      <div class="fld"><label for="nClave">Contraseña</label><input class="in" id="nClave" type="password" autocomplete="current-password"></div>
+      <div class="fld"><label for="nClave">Contraseña</label><div style="display:flex;gap:8px"><input class="in" id="nClave" type="password" autocomplete="current-password" style="flex:1"><button type="button" class="btn soft" data-verclave style="flex:none;padding:0 16px">Ver</button></div></div>
       <div class="neg" id="nErr" style="font-weight:800;font-size:14.5px">${NUBE.estado().estado === 'error' ? esc(NUBE.estado().detalle) : ''}</div>
       <button class="btn dark full" type="submit">${NUBE.estado().estado === 'conectando' ? 'Entrando…' : 'Entrar'}</button></form>`;
   H.nube = () => {
@@ -2731,6 +2731,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       $sheet.querySelectorAll('[data-elige]').forEach((b) => b.addEventListener('click', async () => { const v = b.dataset.elige; if (v === 'nube') { try { await exportarJSON(); } catch (e) {} } cerrarHoja(); ok(v); }, { once: true }));
     });
   }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-verclave]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const i = document.getElementById('nClave'); const v = i.type === 'password'; i.type = v ? 'text' : 'password'; b.textContent = v ? 'Ocultar' : 'Ver'; }, true);
   NUBE.init({
     obtener: () => (S && S.datos) || null,
     aplicar: (Dx) => { ponerIds(Dx); if (!S) S = { v: 2, prefs: {} }; S.datos = Dx; ui.mes = ui.mes || null; guardar(); render(); },
