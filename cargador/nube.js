@@ -71,7 +71,7 @@ window.NUBEC = (() => {
         const filas = h.filas.filter((r) => (r.cliente || '').trim() || +r.piezas > 0 || +r.repuestos > 0);
         const piezas = filas.reduce((s, r) => s + (Math.floor(+r.piezas) || 0), 0);
         const total = filas.reduce((s, r) => s + (Math.floor(+r.piezas) || 0) * (parseFloat(String(r.unidad).replace(',', '.')) || 0), 0);
-        await FBx.setDoc(ref, { fecha: f, hoja: JSON.stringify(h), cargador: h.cargador || '', chofer: h.chofer || '', ventas: filas.length, piezas, total: Math.round(total * 100) / 100, cambio: h.updatedAt || 0, por: meta.dispositivo, actualizado: FBx.serverTimestamp() });
+        await FBx.setDoc(ref, { fecha: f, hoja: JSON.stringify(h), cargador: h.cargador || '', chofer: h.chofer || '', ventas: filas.length, piezas, total: Math.round(total * 100) / 100, cambio: h.updatedAt || 0, por: meta.dispositivo, correo: (usuario && usuario.email) || '', actualizado: FBx.serverTimestamp() });
         meta.subido[f] = h.updatedAt || 0; guardarMeta();
       }
       poner('aldia');
@@ -100,6 +100,6 @@ window.NUBEC = (() => {
     },
     async salir() { meta.activa = false; guardarMeta(); if (auth) await FBx.signOut(auth); poner('apagado'); },
     programar,
-    estado: () => ({ estado, detalle, activa: !!meta.activa, dentro: dentro(), correo: (usuario && usuario.email) || meta.correo || '', pendientes: meta.activa ? pendientes().length : 0 }),
+    estado: () => ({ estado, detalle, rol: rol || meta.rol || '', activa: !!meta.activa, dentro: dentro(), correo: (usuario && usuario.email) || meta.correo || '', pendientes: meta.activa ? pendientes().length : 0 }),
   };
 })();

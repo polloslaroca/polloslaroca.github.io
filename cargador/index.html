@@ -487,12 +487,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     azul:{c:'#2B8CEE', o:'#FFFFFF', n:'Azul cielo'},
     verde:{c:'#8CD43C', o:'#111111', n:'Verde limón'},
     naranja:{c:'#FF8A1F', o:'#111111', n:'Naranja mango'},
-    morado:{c:'#8A5CF6', o:'#FFFFFF', n:'Morado uva'},
-    rosa:{c:'#EC4899', o:'#111111', n:'Rosa pitaya'},
-    turquesa:{c:'#14B8A6', o:'#111111', n:'Turquesa'},
-    bosque:{c:'#2F9E44', o:'#111111', n:'Verde bosque'},
-    canela:{c:'#C08040', o:'#111111', n:'Café canela'},
-    plata:{c:'#A1A1AA', o:'#111111', n:'Gris plata'}
+    morado:{c:'#8A5CF6', o:'#FFFFFF', n:'Morado uva'}
   };
   var FONTS = {
     moderna:{n:'Moderna', f:"'Figtree','Segoe UI',Roboto,system-ui,-apple-system,sans-serif"},
@@ -986,7 +981,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.9.1';
+  const VERSION = '2.9.2';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1123,7 +1118,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <div class="stats"><div class="stat"><span>Piezas</span><b data-out="p">${s.p}</b></div><div class="stat"><span>Repuestos</span><b data-out="r">${s.r}</b></div><div class="stat y"><span>Total</span><b data-out="t">${corto(s.t)}</b></div></div></div><main>`;
     if (!esHoy) h += `<div class="note red">${ic.info}<span>Estás viendo la hoja del <b>${esc(fechaLarga(hoja.fecha))}</b>. <button type="button" data-act="irHoy" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Volver a hoy</button></span></div>`;
     h += `<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">${ic.x}</button></div>`;
-    if (window.NUBEC && !NUBEC.estado().activa && esHoy) h += `<div class="note">${ic.info}<span>Conecta la app con la oficina para que tus hojas lleguen solas, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>`;
+    if (window.NUBEC && !NUBEC.estado().activa && esHoy) h += `<div class="note">${ic.info}<span>Conecta la app con Pollos La Roca para que tus hojas lleguen solas, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>`;
     h += `<div class="search">${ic.search}<label for="q" class="sr">Buscar cliente</label><input class="in" id="q" placeholder="¿A quién le vendiste?" autocomplete="off" autocapitalize="words" enterkeyhint="search" value="${esc(q)}"></div><div class="sugs" id="sugs">${sugsHtml()}</div>`;
     const rs = rutas();
     if (clientes.lista.length) {
@@ -1211,19 +1206,19 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function chipNube() {
     if (!window.NUBEC) return '';
     const n = NUBEC.estado(); if (!n.activa) return '';
-    const t = n.estado === 'aldia' ? ['ok', '✓ En la oficina'] : n.estado === 'sinred' ? ['warn', '⚠ Sin señal · se sube al volver'] : n.estado === 'error' ? ['warn', '⚠ No se pudo subir'] : ['', '↑ Subiendo…'];
+    const t = n.estado === 'aldia' ? ['ok', '✓ Conectado'] : n.estado === 'sinred' ? ['warn', '⚠ Sin señal · se sube al volver'] : n.estado === 'error' ? ['warn', '⚠ No se pudo subir'] : ['', '↑ Subiendo…'];
     return `<button type="button" class="pill nube ${t[0]}" data-act="irNube">${t[1]}</button>`;
   }
   function cardNube() {
     if (!window.NUBEC) return '';
     const n = NUBEC.estado();
     if (n.activa) {
-      const txt = n.estado === 'aldia' ? 'Todas tus hojas ya están en la oficina.' : n.estado === 'sinred' ? 'Sin señal. Tus hojas están guardadas en el teléfono y se suben solas cuando vuelva la señal.' : n.estado === 'error' ? (n.detalle || 'No se pudo subir. Se vuelve a intentar sola.') : 'Subiendo tus hojas…';
-      return `<div class="card" id="cNube"><h2>Conexión con la oficina</h2><p class="muted2">Entraste como <b>${esc(n.correo)}</b>. ${esc(txt)}${n.pendientes ? ` Faltan ${n.pendientes} ${n.pendientes === 1 ? 'hoja' : 'hojas'}.` : ''}</p>
+      const txt = n.estado === 'aldia' ? 'Todas tus hojas ya llegaron.' : n.estado === 'sinred' ? 'Sin señal. Tus hojas están guardadas en el teléfono y se suben solas cuando vuelva la señal.' : n.estado === 'error' ? (n.detalle || 'No se pudo subir. Se vuelve a intentar sola.') : 'Subiendo tus hojas…';
+      return `<div class="card" id="cNube"><h2>Conexión con Pollos La Roca</h2><p class="muted2">Conectado a Pollos La Roca${n.rol === 'admin' ? ' con la cuenta de la oficina' : n.rol === 'cargador' ? ' con la cuenta del cargador' : ''} (<b>${esc(n.correo)}</b>). ${esc(txt)}${n.pendientes ? ` Faltan ${n.pendientes} ${n.pendientes === 1 ? 'hoja' : 'hojas'}.` : ''}</p>
         <p class="muted2">Tus hojas se siguen guardando en este teléfono como siempre. Ya no hace falta mandar el PDF, pero lo puedes seguir mandando si quieres.</p>
         <button type="button" class="btn ghost" data-act="nubeSalir">Salir de la cuenta</button></div>`;
     }
-    return `<div class="card" id="cNube"><h2>Conexión con la oficina</h2><p class="muted2">Entra con la cuenta del cargador y tus hojas llegan solas a la oficina. Solo se pide una vez; aunque no haya señal, la app sigue funcionando igual.</p>
+    return `<div class="card" id="cNube"><h2>Conexión con Pollos La Roca</h2><p class="muted2">Entra con la cuenta del cargador y tus hojas llegan solas a Pollos La Roca. Solo se pide una vez; aunque no haya señal, la app sigue funcionando igual.</p>
       <form class="nubeform" id="fNube" novalidate>
       <label class="f" for="nCorreo">Correo<input class="in" id="nCorreo" type="email" autocomplete="username" autocapitalize="off" inputmode="email" style="font-size:18px"></label>
       <label class="f" for="nClave">Contraseña<input class="in" id="nClave" type="password" autocomplete="current-password" style="font-size:18px"></label>
@@ -1553,7 +1548,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const c = $('#nCorreo').value.trim(), k = $('#nClave').value;
       if (!c || !k) { nubeErr = 'Escribe el correo y la contraseña.'; pintarNube(); return; }
       nubeErr = ''; nubeEntrando = true; if (document.activeElement) document.activeElement.blur(); pintarNube();
-      NUBEC.entrar(c, k).then(() => { nubeEntrando = false; toast('Listo, conectado con la oficina'); render(); })
+      NUBEC.entrar(c, k).then(() => { nubeEntrando = false; toast('Listo, conectado a Pollos La Roca'); render(); })
         .catch(err => { nubeEntrando = false; nubeErr = err.message; render(); });
       return;
     }
