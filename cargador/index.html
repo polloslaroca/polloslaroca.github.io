@@ -981,7 +981,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.9.3';
+  const VERSION = '2.10.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1209,7 +1209,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const t = n.estado === 'aldia' ? ['ok', '✓ Conectado'] : n.estado === 'sinred' ? ['warn', '⚠ Sin señal · se sube al volver'] : n.estado === 'error' ? ['warn', '⚠ No se pudo subir'] : ['', '↑ Subiendo…'];
     return `<button type="button" class="pill nube ${t[0]}" data-act="irNube">${t[1]}</button>`;
   }
-  function cardNube() {
+  function cardNube(compacto) {
     if (!window.NUBEC) return '';
     const n = NUBEC.estado();
     if (n.activa) {
@@ -1218,7 +1218,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <p class="muted2">Tus hojas se siguen guardando en este teléfono como siempre. Ya no hace falta mandar el PDF, pero lo puedes seguir mandando si quieres.</p>
         <button type="button" class="btn ghost" data-act="nubeSalir">Salir de la cuenta</button></div>`;
     }
-    return `<div class="card" id="cNube"><h2>Conexión con Pollos La Roca</h2><p class="muted2">Entra con la cuenta del cargador y tus hojas llegan solas a Pollos La Roca. Solo se pide una vez; aunque no haya señal, la app sigue funcionando igual.</p>
+    return `<div class="card" id="cNube">${compacto ? '' : '<h2>Conexión con Pollos La Roca</h2><p class="muted2">Entra con la cuenta del cargador y tus hojas llegan solas a Pollos La Roca. Solo se pide una vez; aunque no haya señal, la app sigue funcionando igual.</p>'}
       <form class="nubeform" id="fNube" novalidate>
       <label class="f" for="nCorreo">Correo<input class="in" id="nCorreo" type="email" autocomplete="username" autocapitalize="off" inputmode="email" style="font-size:18px"></label>
       <label class="f" for="nClave">Contraseña<span style="display:flex;gap:8px"><input class="in" id="nClave" type="password" autocomplete="current-password" style="font-size:18px;flex:1"><button type="button" class="btn ghost sm" data-ver style="flex:none;padding:0 14px">Ver</button></span></label>
@@ -1228,10 +1228,25 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function pintarNube() {
     document.querySelectorAll('[data-nube]').forEach(el => { el.innerHTML = chipNube(); });
     const c = $('#cNube');
-    if (c && !(document.activeElement && c.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) { const t = document.createElement('div'); t.innerHTML = cardNube(); c.replaceWith(t.firstElementChild); }
+    if (c && !(document.activeElement && c.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) { const t = document.createElement('div'); t.innerHTML = cardNube(ultimaVista === 'entrar'); c.replaceWith(t.firstElementChild); }
   }
+  const SINCUENTA = 'rvr:sinCuenta';
+  const sinCuenta = () => { try { return localStorage.getItem(SINCUENTA) === '1'; } catch (e) { return false; } };
+  const pideEntrar = () => window.NUBEC && !NUBEC.estado().activa && !sinCuenta();
+  function vEntrar() {
+    return `<div class="welcome"><div class="logo">${ic.chick}</div>
+      <div style="display:flex;flex-direction:column;gap:10px"><h1>Entra a Pollos La Roca</h1>
+      <p>Con tu cuenta, tus hojas llegan solas a Pollos La Roca. Solo se pide una vez: después la app se queda abierta aunque no haya señal.</p></div>
+      ${cardNube(true)}
+      <button type="button" class="btn ghost" data-act="sinCuenta">Usar sin cuenta por ahora</button>
+      <p class="ver">Versión ${VERSION}</p></div>`;
+  }
+  const VISTA = 'rvr:vista';
+  function guardarVista() { try { sessionStorage.setItem(VISTA, JSON.stringify({ tab, fecha: hoja && hoja.fecha, y: window.scrollY })); } catch (e) {} }
+  window.addEventListener('scroll', () => { clearTimeout(guardarVista.t); guardarVista.t = setTimeout(guardarVista, 200); }, { passive: true });
   let ultimaVista = null;
   function render() {
+    if (pideEntrar()) { $('#app').className = ''; $('#app').innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
     const bienvenida = !nombre() || editName;
     let h = bienvenida ? vWelcome() : tab === 'historial' ? vHist() : tab === 'config' ? vConfig() : vHome();
     if (!bienvenida) h += PLR.nav([['inicio', 'inicio'], ['historial', 'historial'], ['config', 'config']], tab);
@@ -1240,6 +1255,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const clave = bienvenida ? 'bienvenida' : tab;
     if (clave !== ultimaVista) { if (ultimaVista !== null) PLR.animar($('#app'), 'anim-tab'); ultimaVista = clave; }
     const f = $('#app [data-focus]'); if (f) f.focus();
+    guardarVista();
     if (nombre() && !editName && tab === 'inicio') prepararInstalar();
   }
 
@@ -1535,6 +1551,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (a === 'borrarHoja') borrarHoja();
     else if (a === 'enviar') enviarHoja();
     else if (a === 'irNube') { tab = 'config'; q = ''; render(); setTimeout(() => { const c = $('#cNube'); if (c) c.scrollIntoView({ block: 'center' }); }, 50); }
+    else if (a === 'sinCuenta') { try { localStorage.setItem(SINCUENTA, '1'); } catch (err) {} render(); }
     else if (a === 'nubeSalir') { NUBEC.salir().then(() => { nubeErr = ''; render(); }); }
   });
   document.addEventListener('input', e => {
@@ -1549,7 +1566,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       const c = $('#nCorreo').value.trim(), k = $('#nClave').value;
       if (!c || !k) { nubeErr = 'Escribe el correo y la contraseña.'; pintarNube(); return; }
       nubeErr = ''; nubeEntrando = true; if (document.activeElement) document.activeElement.blur(); pintarNube();
-      NUBEC.entrar(c, k).then(() => { nubeEntrando = false; toast('Listo, conectado a Pollos La Roca'); render(); })
+      NUBEC.entrar(c, k).then(() => { nubeEntrando = false; try { localStorage.removeItem(SINCUENTA); } catch (err) {} toast('Listo, conectado a Pollos La Roca'); render(); })
         .catch(err => { nubeEntrando = false; nubeErr = err.message; render(); });
       return;
     }
@@ -1598,8 +1615,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   /* ---------- arranque ---------- */
   cargarHoja(hoy());
+  let vistaGuardada = null; try { vistaGuardada = JSON.parse(sessionStorage.getItem(VISTA) || 'null'); } catch (e) {}
+  if (vistaGuardada) {
+    if (['inicio', 'historial', 'config'].includes(vistaGuardada.tab)) tab = vistaGuardada.tab;
+    if (vistaGuardada.fecha && vistaGuardada.fecha !== hoy() && ls.get(K.dias, []).includes(vistaGuardada.fecha)) cargarHoja(vistaGuardada.fecha);
+  }
+  if (window.NUBEC) NUBEC.init(() => { if (pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); });
   render();
-  if (window.NUBEC) NUBEC.init(pintarNube);
+  if (vistaGuardada && vistaGuardada.y) requestAnimationFrame(() => window.scrollTo(0, vistaGuardada.y));
 })();
 </script>
 </body>

@@ -28,7 +28,7 @@ window.NUBEC = (() => {
     if (arrancando) return arrancando;
     arrancando = (async () => {
       await cargarSDK(); FBx = window.FB;
-      app = FBx.initializeApp(CFG);
+      app = FBx.initializeApp(CFG, 'cargador'); // sesión propia: no se mezcla con Oficina aunque estén en el mismo teléfono
       auth = FBx.getAuth(app);
       db = FBx.initializeFirestore(app, { localCache: FBx.memoryLocalCache() });
       FBx.onAuthStateChanged(auth, async (u) => {
@@ -99,6 +99,8 @@ window.NUBEC = (() => {
         await arrancar(); const c = await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave);
         const r = await conTiempo(FBx.getDoc(FBx.doc(db, 'roles', c.user.uid)), 8000); const ro = r.exists() ? r.data().rol : null;
         if (ro !== 'cargador' && ro !== 'admin') { await FBx.signOut(auth); throw Object.assign(new Error('Esta cuenta todavía no tiene permiso de cargador.'), { code: 'sin-rol' }); }
+        if (meta.uid !== c.user.uid) meta.subido = {};
+        rol = ro; meta.rol = ro; meta.uid = c.user.uid; meta.activa = true; meta.correo = c.user.email; guardarMeta();
       }
       catch (e) { const m = /network|unavailable/.test((e && e.code) || '') ? 'Para entrar necesitas señal.' : mensaje(e); poner('error', m); throw new Error(m); }
     },
