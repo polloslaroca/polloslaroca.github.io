@@ -1666,6 +1666,7 @@ const NUBE = (() => {
   const LS = 'pollos-oficina-nube';
   let FBx = null, app = null, auth = null, db = null, usuario = null, rol = null;
   let h = null; // ganchos de la app: obtener, aplicar, alCambiar, preguntar
+  let hojasCargador = [];
   let estado = 'apagado', detalle = '', ultimoOk = null, timer = null, desuscribir = [], listo = false, aplicando = false;
   let sesion = 'apagada'; // apagada (nunca entró) · cargando · dentro · fuera · sinsdk (sin señal y sin la conexión guardada)
   const meta = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } })();
@@ -1677,7 +1678,7 @@ const NUBE = (() => {
   const MESES = ['ventas', 'lotes', 'pedidos', 'gastos', 'abonos'];
   function partir(D) {
     if (!D) return {};
-    const base = { v: 2, inicio: D.inicio || {}, precios: D.precios || [], cat: D.cat, config: D.config || {}, ef: D.ef || { activos: [], meses: {} }, clientes: D.clientes || [], incidencias: D.incidencias || [], notas: D.notas || [] };
+    const base = { v: 2, inicio: D.inicio || {}, precios: D.precios || [], cat: D.cat, config: D.config || {}, ef: D.ef || { activos: [], meses: {} }, clientes: D.clientes || [], incidencias: D.incidencias || [], notas: D.notas || [], importados: D.importados || {} };
     const meses = {};
     const de = (ym) => (meses[ym] = meses[ym] || { ventas: [], lotes: [], pedidos: [], gastos: [], abonos: [], galera: {} });
     MESES.forEach((k) => (D[k] || []).forEach((x) => de(x.fecha ? x.fecha.slice(0, 7) : 'sinfecha')[k].push(x)));
@@ -1688,7 +1689,7 @@ const NUBE = (() => {
   }
   function juntar(partes) {
     const b = partes.base ? JSON.parse(partes.base) : {};
-    const D = { v: 2, inicio: b.inicio || {}, precios: b.precios || [], cat: b.cat, config: b.config || {}, ef: b.ef || { activos: [], meses: {} }, clientes: b.clientes || [], incidencias: b.incidencias || [], notas: b.notas || [],
+    const D = { v: 2, inicio: b.inicio || {}, precios: b.precios || [], cat: b.cat, config: b.config || {}, ef: b.ef || { activos: [], meses: {} }, clientes: b.clientes || [], incidencias: b.incidencias || [], notas: b.notas || [], importados: b.importados || {},
       ventas: [], lotes: [], pedidos: [], gastos: [], abonos: [], galera: {} };
     Object.keys(partes).filter((k) => k.startsWith('m_')).sort().forEach((k) => {
       const m = JSON.parse(partes[k]); MESES.forEach((c) => (D[c] = D[c].concat(m[c] || []))); Object.assign(D.galera, m.galera || {});
@@ -1783,8 +1784,13 @@ const NUBE = (() => {
       recibido.meses = true; aplicarRemoto();
       if (!s.metadata.hasPendingWrites && !s.metadata.fromCache) { ultimoOk = Date.now(); if (estado === 'subiendo' && !pendientes()) poner('aldia'); }
     }, (e) => poner('error', mensaje(e))));
+    // hojas que suben el cargador (y luego el chofer): solo se leen, la oficina decide cuándo acomodarlas
+    desuscribir.push(FBx.onSnapshot(FBx.collection(db, 'cargador'), (s) => {
+      const L = []; s.forEach((d) => { try { const x = d.data(); L.push({ fecha: d.id, cambio: x.cambio || 0, cargador: x.cargador || '', chofer: x.chofer || '', ventas: x.ventas || 0, piezas: x.piezas || 0, total: x.total || 0, hoja: JSON.parse(x.hoja) }); } catch (e) {} });
+      hojasCargador = L.sort((a, b) => a.fecha.localeCompare(b.fecha)); if (h.alCargador) h.alCargador();
+    }, (e) => console.error(e)));
   }
-  function parar() { desuscribir.forEach((f) => { try { f(); } catch (e) {} }); desuscribir = []; listo = false; }
+  function parar() { desuscribir.forEach((f) => { try { f(); } catch (e) {} }); desuscribir = []; listo = false; hojasCargador = []; }
 
   /* --- subir lo que cambió --- */
   function pendientes() { if (!h || !h.obtener()) return 0; const p = partir(h.obtener()), s = meta.subido || {}; let n = 0; Object.keys(p).forEach((k) => p[k] !== s[k] && n++); Object.keys(s).forEach((k) => !(k in p) && n++); return n; }
@@ -1832,6 +1838,7 @@ const NUBE = (() => {
     async salir() { await subirYa().catch(() => {}); meta.activa = false; guardarMeta(); sesion = 'fuera'; if (auth) await FBx.signOut(auth); poner('apagado'); },
     async restablecer(correo) { await arrancar(); await FBx.sendPasswordResetEmail(auth, correo.trim()); },
     programar, subirYa,
+    cargador: () => hojasCargador,
     estado: () => ({ estado, detalle, sesion, listo, correo: (usuario && usuario.email) || meta.correo || '', conectado: !!usuario && rol === 'admin', ultimoOk, pendientes: usuario ? pendientes() : 0, activa: !!meta.activa }),
     _partir: partir, _juntar: juntar,
   };
@@ -1840,7 +1847,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.7.1';
+  const VERSION = '1.8.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2242,6 +2249,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       <div><span>Por cobrar</span><b class="num">${$$(k.porCobrar)}</b></div><div><span>Aves en galera</span><b class="num">${fmt0.format(k.avesGalera)}</b></div><div><span>Por reponer</span><b class="num">${fmt0.format(t.avesReponer)} aves</b></div></div></div>
       <main>
       <div id="instalar"></div>
+      <div id="cargNube">${tarjetaCargador()}</div>
       <button class="btn dark full" data-ir="pdf" style="height:60px">📄 Cargar PDFs del cargador y del chofer</button>
       ${tarjetaSugerencia()}
       <div class="grid2">
@@ -2276,6 +2284,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       incidencias: [R.pendTotal + ' aves por reponer', t.incidAlertas],
     };
     return `<div class="ptitle"><h1>Capturar</h1><p>Rutina diaria de unos 5 minutos.</p></div><main>
+      <div id="cargNube">${tarjetaCargador()}</div>
       <button class="btn dark full" data-ir="pdf" style="height:60px">📄 Cargar PDFs del cargador y del chofer</button>
       <div class="grid2">${Object.keys(cuenta).map((k) => `<button class="tile" data-ir="${k}"><span class="ic" aria-hidden="true">${COL[k].icono}</span><b>${COL[k].titulo}</b><span>${esc(cuenta[k][0])}</span>${cuenta[k][1] ? `<span class="bdg tag red">${cuenta[k][1]}</span>` : ''}</button>`).join('')}
       <button class="tile" data-ir="clientes"><span class="ic" aria-hidden="true">👥</span><b>Clientes</b><span>${V.clientes.length} registrados</span></button>
@@ -2725,6 +2734,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     obtener: () => (S && S.datos) || null,
     aplicar: (Dx) => { ponerIds(Dx); if (!S) S = { v: 2, prefs: {} }; S.datos = Dx; ui.mes = ui.mes || null; guardar(); render(); },
     alCambiar: () => pintarNube(),
+    alCargador: () => pintarCargador(),
     preguntar: preguntarNube,
   });
 
@@ -2775,9 +2785,10 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     const listos = L.filter((P) => !P.error && P.fecha && P.tipo !== 'desconocido');
     return subHeader('Ventas y control del día', 'Cargar PDFs') + `<main>
       <div class="note">Elige los PDF que te mandan por WhatsApp: el de <b>Ventas en ruta</b> (Cargador) y el de <b>Control operativo</b> (Chofer). Puedes elegir varios días a la vez. Revisas y se acomodan solos en Ventas, Gastos, Lotes y Galera.</div>
+      <div id="cargNube">${tarjetaCargador()}</div>
       <label class="btn dark full" style="cursor:pointer;height:60px">${PDFS.leyendo ? 'Leyendo…' : L.length ? '+ Agregar más PDFs' : 'Elegir PDFs'}<input type="file" accept="application/pdf,.pdf" multiple data-act="leerPdf" hidden></label>
       ${L.slice().map((P, i) => card(P, i)).join('')}
-      ${listos.length ? `<div class="acts"><button class="btn yel full" data-act="aplicarPdf" style="height:60px">Acomodar ${listos.length} PDF${listos.length > 1 ? 's' : ''}</button></div>` : ''}
+      ${listos.length ? `<div class="acts"><button class="btn yel full" data-act="aplicarPdf" style="height:60px">Acomodar ${listos.length} ${listos.length > 1 ? 'hojas' : 'hoja'}</button></div>` : ''}
       </main>`;
   };
   let pdfLib = null;
@@ -2806,12 +2817,47 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   function aplicarPdfs() {
     const L = PDFS.lista.filter((P) => !P.error && P.fecha && P.tipo !== 'desconocido');
     const tot = { ventas: 0, clientes: 0, gastos: 0, lote: 0, galera: 0 };
-    L.forEach((P) => { const h = PDFI.aplicar(D(), P, { reemplazar: P.reemplazar }); Object.keys(tot).forEach((k) => (tot[k] += h[k] || 0)); });
+    L.forEach((P) => { const h = PDFI.aplicar(D(), P, { reemplazar: P.reemplazar }); Object.keys(tot).forEach((k) => (tot[k] += h[k] || 0)); if (P.nube) { D().importados = D().importados || {}; D().importados[P.nube.clave] = P.nube.cambio; } });
     ponerIds(D()); const ultima = L.reduce((m, P) => (P.fecha > m ? P.fecha : m), '');
     PDFS.lista = []; ui.mes = ultima.slice(0, 7); guardar();
     volverAlTope(); navegar(() => { ui.fechas.corte = ultima; ui.tab = 'corte'; ui.sub = null; }, 'tab');
     toast(`Listo: ${tot.ventas} ventas, ${tot.gastos} gastos${tot.lote ? ', ' + tot.lote + ' lote' + (tot.lote > 1 ? 's' : '') : ''}${tot.clientes ? ', ' + tot.clientes + ' clientes nuevos' : ''}`);
   }
+
+  /* ---------- hojas que llegan solas del cargador (nube) ---------- */
+  const numx = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+  function hojasNuevas() {
+    const imp = (S && S.datos && S.datos.importados) || {};
+    return NUBE.cargador().filter((x) => x.ventas > 0 && imp['cargador:' + x.fecha] !== x.cambio && !PDFS.lista.some((P) => P.nube && P.nube.clave === 'cargador:' + x.fecha && P.nube.cambio === x.cambio));
+  }
+  function lectDeHoja(x) {
+    const filas = (x.hoja.filas || []).filter((r) => (r.cliente || '').trim() || +r.piezas > 0 || +r.repuestos > 0).map((r, i) => {
+      const precio = numx(r.unidad), piezas = Math.max(0, Math.floor(numx(r.piezas))), cambio = r.usual > 0 && Math.abs(precio - r.usual) >= 0.005;
+      return { n: i + 1, cliente: (r.cliente || '').trim(), nuevo: false, localidad: (r.localidad || '').trim(), piezas, repuestos: Math.max(0, Math.floor(numx(r.repuestos))), precio,
+        usual: cambio ? r.usual : null, tipoUsual: cambio ? (r.tipo === 'acordado' ? 'acordado' : 'estándar') : '', total: Math.round(piezas * precio * 100) / 100, nota: (r.nota || '').trim() };
+    });
+    return { tipo: 'cargador', fecha: x.fecha, chofer: x.chofer, cargador: x.cargador, filas, subtotal: null, avisos: [], nombre: 'Llegó del cargador' + (x.cargador ? ' (' + x.cargador + ')' : '') };
+  }
+  function traerCargador() {
+    const L = hojasNuevas(); if (!L.length) return toast('No hay hojas nuevas del cargador');
+    L.forEach((x) => {
+      const P = PDFI.planear(D(), R, lectDeHoja(x)); P.reemplazar = P.aMano > 0; P.nube = { clave: 'cargador:' + x.fecha, cambio: x.cambio };
+      const k = PDFS.lista.findIndex((Q) => Q.tipo === P.tipo && Q.fecha === P.fecha); if (k >= 0) PDFS.lista.splice(k, 1);
+      PDFS.lista.push(P);
+    });
+    PDFS.lista.sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || (a.tipo === 'cargador' ? -1 : 1));
+    if (ui.sub === 'pdf') render(); else ir('pdf');
+  }
+  function tarjetaCargador() {
+    if (!NUBE.estado().conectado) return '';
+    const L = hojasNuevas(); if (!L.length) return '';
+    const v = L.reduce((s, x) => s + x.ventas, 0), t = L.reduce((s, x) => s + x.total, 0);
+    const dias = L.map((x) => cap(fl(x.fecha))).join(', ');
+    return `<button class="card" data-act="traerCargador" style="border:0;text-align:left;width:100%;background:var(--yellow);color:var(--on-acc);display:flex;flex-direction:column;gap:4px">
+      <b style="font-size:17px">📥 ${L.length === 1 ? 'Llegó una hoja' : 'Llegaron ' + L.length + ' hojas'} del cargador</b>
+      <span style="font-weight:700">${esc(dias)} · ${v} ventas · ${$$(t)}</span><span style="font-weight:800;text-decoration:underline">Revisar y acomodar ›</span></button>`;
+  }
+  const pintarCargador = () => { document.querySelectorAll('#cargNube').forEach((c) => (c.innerHTML = tarjetaCargador())); };
 
   H.abriendo = (txt) => `<div class="welcome" style="align-items:center;text-align:center"><img class="logo pulso" src="icons/icon-192.png" alt=""><p>${esc(txt)}</p></div>`;
   H.entrar = () => {
@@ -2969,6 +3015,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (a === 'verPago') { $sheet.querySelectorAll('[data-k]').forEach(leerCampo); FS.verPago = true; FS.draft.pago = 'Crédito'; pintarForm(); return; }
     if (a === 'quitarPdf') { PDFS.lista.splice(+d.i, 1); render(); return; }
     if (a === 'aplicarPdf') return aplicarPdfs();
+    if (a === 'traerCargador') return traerCargador();
     if (a === 'compartirRuta') return compartirTexto(textoRuta(), 'Ruta ' + fc(ui.fechas.ruta));
     if (a === 'compartirCorte') return compartirTexto(textoCorte(), 'Corte ' + fc(ui.fechas.corte));
   });
