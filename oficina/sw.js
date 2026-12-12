@@ -1,12 +1,14 @@
 /* Modo sin conexión de Oficina.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'oficina-' + VERSION;
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './xlsx.mini.min.js',
+  './pdf.min.js',
+  './pdf.worker.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',
@@ -33,8 +35,20 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  /* PDFs compartidos desde WhatsApp u otra app ("Compartir" → Oficina) */
+  if (req.method === 'POST' && url.searchParams.has('compartir')) {
+    e.respondWith((async () => {
+      const fd = await req.formData();
+      const files = fd.getAll('pdfs').filter((f) => f && f.size);
+      const c = await caches.open('compartidos');
+      for (const k of await c.keys()) await c.delete(k);
+      for (let i = 0; i < files.length; i++) await c.put('./compartido/' + i, new Response(files[i], { headers: { 'x-nombre': encodeURIComponent(files[i].name || 'archivo.pdf') } }));
+      return Response.redirect('./?compartido=' + files.length, 303);
+    })());
+    return;
+  }
+  if (req.method !== 'GET') return;
   /* Letra de la app (Google Fonts): se guarda la primera vez para que se vea igual sin señal */
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     e.respondWith(caches.open('fuentes-v1').then((c) => c.match(req).then((hit) => hit || fetch(req).then((r) => {
