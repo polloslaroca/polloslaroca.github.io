@@ -341,6 +341,18 @@ body,.card,.it,.tile,.btn,.in,.search,.chip,.sheet,.tabs,.hero{transition:backgr
 .ntx span{font-size:13.5px;font-weight:600;color:var(--muted)}
 .nota.hecha .ntx b{text-decoration:line-through;color:var(--muted)}
 
+/* ---------- nube ---------- */
+.nchip{border:0;background:rgba(255,255,255,.1);color:#E8E8E4;border-radius:999px;padding:7px 12px 7px 8px;display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800;max-width:52%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nchip .nd{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:900;background:rgba(255,255,255,.16);flex:none}
+.nchip .nd.aldia{background:#1F8A55;color:#fff}
+.nchip .nd.subiendo,.nchip .nd.conectando{background:var(--yellow);color:var(--on-acc);animation:latido 1.2s ease-in-out infinite}
+.nchip .nd.sinred{background:#B7791F;color:#fff}
+.nchip .nd.error{background:var(--red);color:#fff}
+@keyframes latido{50%{opacity:.45}}
+.nbig{flex:none!important;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:900;background:var(--soft2)}
+.nbig.aldia{background:var(--green);color:#fff}.nbig.error{background:var(--red);color:#fff}.nbig.subiendo{background:var(--yellow);color:var(--on-acc)}
+.fent{display:flex;flex-direction:column;gap:10px}
+
 </style>
 </head>
 <body>
@@ -1635,9 +1647,187 @@ const REP = (() => {
 })();
 if (typeof module !== 'undefined') module.exports = REP;
 
+/* Configuración pública del proyecto de Firebase "pollos-la-roca" (no es secreta: la seguridad está en las reglas de Firestore) */
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyBrHxyoKcPrz645uWgQ5ESjtmiXGyKws1E',
+  authDomain: 'pollos-la-roca.firebaseapp.com',
+  projectId: 'pollos-la-roca',
+  storageBucket: 'pollos-la-roca.firebasestorage.app',
+  messagingSenderId: '582011971201',
+  appId: '1:582011971201:web:f68efc74cd53816b84cf80',
+};
+/* roles en /roles/{uid}: coo@pollos.com = admin · caegador@pollos.com = cargador · chofer@pollos.com = chofer */
+
+/* ===== Nube: guarda los datos de Oficina en Firebase (Firestore) y los mantiene iguales en todos los dispositivos =====
+   Funciona primero en el teléfono: todo se guarda local y se sube cuando hay internet. */
+const NUBE = (() => {
+  const LS = 'pollos-oficina-nube';
+  let FBx = null, app = null, auth = null, db = null, usuario = null, rol = null;
+  let h = null; // ganchos de la app: obtener, aplicar, alCambiar, preguntar
+  let estado = 'apagado', detalle = '', ultimoOk = null, timer = null, desuscribir = [], listo = false, aplicando = false;
+  const meta = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } })();
+  if (!meta.dispositivo) meta.dispositivo = 'd' + Math.random().toString(36).slice(2, 10);
+  const guardarMeta = () => { try { localStorage.setItem(LS, JSON.stringify(meta)); } catch (e) {} };
+  const poner = (e, d) => { estado = e; detalle = d || ''; if (h) h.alCambiar(); };
+
+  /* --- partir los datos en documentos: uno general y uno por mes --- */
+  const MESES = ['ventas', 'lotes', 'pedidos', 'gastos', 'abonos'];
+  function partir(D) {
+    const base = { v: 2, inicio: D.inicio || {}, precios: D.precios || [], cat: D.cat, config: D.config || {}, ef: D.ef || { activos: [], meses: {} }, clientes: D.clientes || [], incidencias: D.incidencias || [], notas: D.notas || [] };
+    const meses = {};
+    const de = (ym) => (meses[ym] = meses[ym] || { ventas: [], lotes: [], pedidos: [], gastos: [], abonos: [], galera: {} });
+    MESES.forEach((k) => (D[k] || []).forEach((x) => de(x.fecha ? x.fecha.slice(0, 7) : 'sinfecha')[k].push(x)));
+    Object.keys(D.galera || {}).forEach((f) => (de(f.slice(0, 7)).galera[f] = D.galera[f]));
+    const out = { base: JSON.stringify(base) };
+    Object.keys(meses).sort().forEach((ym) => (out['m_' + ym] = JSON.stringify(meses[ym])));
+    return out;
+  }
+  function juntar(partes) {
+    const b = partes.base ? JSON.parse(partes.base) : {};
+    const D = { v: 2, inicio: b.inicio || {}, precios: b.precios || [], cat: b.cat, config: b.config || {}, ef: b.ef || { activos: [], meses: {} }, clientes: b.clientes || [], incidencias: b.incidencias || [], notas: b.notas || [],
+      ventas: [], lotes: [], pedidos: [], gastos: [], abonos: [], galera: {} };
+    Object.keys(partes).filter((k) => k.startsWith('m_')).sort().forEach((k) => {
+      const m = JSON.parse(partes[k]); MESES.forEach((c) => (D[c] = D[c].concat(m[c] || []))); Object.assign(D.galera, m.galera || {});
+    });
+    return D;
+  }
+  const ref = (id) => (id === 'base' ? FBx.doc(db, 'oficina', 'base') : FBx.doc(db, 'oficina', 'base', 'meses', id.slice(2)));
+
+  /* --- cargar el SDK cuando se necesita --- */
+  let carga = null;
+  function cargarSDK() {
+    if (window.FB) return Promise.resolve();
+    if (carga) return carga;
+    carga = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'firebase.min.js'; s.onload = ok; s.onerror = () => { carga = null; mal(new Error('No se pudo cargar la conexión. Abre la app una vez con internet.')); }; document.head.appendChild(s); });
+    return carga;
+  }
+  async function arrancar() {
+    if (app) return;
+    await cargarSDK(); FBx = window.FB;
+    app = FBx.initializeApp(FIREBASE_CONFIG);
+    auth = FBx.getAuth(app);
+    try { db = FBx.initializeFirestore(app, { localCache: FBx.persistentLocalCache({ tabManager: FBx.persistentMultipleTabManager() }) }); }
+    catch (e) { db = FBx.initializeFirestore(app, { localCache: FBx.memoryLocalCache() }); }
+    FBx.onAuthStateChanged(auth, async (u) => {
+      usuario = u;
+      if (!u) { rol = null; parar(); poner(meta.activa ? 'salio' : 'apagado'); return; }
+      try {
+        poner('conectando');
+        const r = await FBx.getDoc(FBx.doc(db, 'roles', u.uid)); rol = r.exists() ? r.data().rol : null;
+        if (rol !== 'admin') { poner('error', 'Esta cuenta no es de Oficina (es de ' + (rol || 'nadie') + ').'); await FBx.signOut(auth); return; }
+        meta.activa = true; meta.correo = u.email; guardarMeta();
+        await primeraVez(); escuchar();
+      } catch (e) { console.error(e); poner(navigator.onLine ? 'error' : 'sinred', mensaje(e)); }
+    });
+  }
+
+  /* --- la primera vez en este dispositivo: ¿qué datos se quedan? --- */
+  async function primeraVez() {
+    let remota = null;
+    try { remota = await FBx.getDocFromServer(FBx.doc(db, 'oficina', 'base')); } catch (e) { remota = await FBx.getDoc(FBx.doc(db, 'oficina', 'base')).catch(() => null); }
+    const hayNube = remota && remota.exists();
+    const local = h.obtener();
+    const hayLocal = local && (local.ventas.length || local.clientes.length);
+    if (meta.uid === usuario.uid && meta.subido) return; // este dispositivo ya estaba ligado
+    if (!hayNube) { meta.uid = usuario.uid; meta.subido = {}; guardarMeta(); if (hayLocal) await subirYa(); return; }
+    if (!hayLocal) { meta.uid = usuario.uid; meta.subido = {}; guardarMeta(); return; } // se baja con escuchar()
+    const eleccion = await h.preguntar(); // 'nube' | 'telefono'
+    meta.uid = usuario.uid; meta.subido = {}; guardarMeta();
+    if (eleccion === 'telefono') { await borrarMesesSobrantes(); await subirYa(); }
+  }
+  async function borrarMesesSobrantes() {
+    const snap = await FBx.getDocs(FBx.collection(db, 'oficina', 'base', 'meses'));
+    const partes = partir(h.obtener()); const b = FBx.writeBatch(db); let n = 0;
+    snap.forEach((d) => { if (!partes['m_' + d.id]) { b.delete(d.ref); n++; } });
+    if (n) await b.commit();
+  }
+
+  /* --- escuchar cambios de otros dispositivos --- */
+  function escuchar() {
+    parar();
+    const remoto = {}; let recibido = { base: false, meses: false };
+    const aplicarRemoto = () => {
+      if (!recibido.base || !recibido.meses) return;
+      const local = partir(h.obtener()); const sub = meta.subido || {};
+      let cambia = false;
+      const ids = new Set([...Object.keys(remoto), ...Object.keys(sub)]);
+      const nuevo = { ...local };
+      ids.forEach((id) => {
+        const r = remoto[id];
+        if (r === undefined) { if (sub[id] !== undefined && local[id] === sub[id]) { delete nuevo[id]; delete sub[id]; cambia = true; } return; } // lo borraron en otro lado
+        if (r.json === sub[id]) return; // ya lo teníamos
+        if (r.por === meta.dispositivo && r.pendiente) return;
+        if (local[id] !== undefined && local[id] !== sub[id] && sub[id] !== undefined) { /* cambió aquí y allá: gana el último en llegar (el de la nube) */ }
+        nuevo[id] = r.json; sub[id] = r.json; cambia = true;
+      });
+      meta.subido = sub; guardarMeta();
+      if (cambia) { aplicando = true; try { h.aplicar(juntar(nuevo)); } finally { aplicando = false; } }
+      listo = true; ultimoOk = Date.now(); poner(pendientes() ? 'subiendo' : 'aldia');
+      programar(0);
+    };
+    desuscribir.push(FBx.onSnapshot(FBx.doc(db, 'oficina', 'base'), { includeMetadataChanges: true }, (s) => {
+      if (s.exists()) remoto.base = { json: s.data().datos, por: s.data().por, pendiente: s.metadata.hasPendingWrites }; else delete remoto.base;
+      recibido.base = true; aplicarRemoto();
+    }, (e) => poner('error', mensaje(e))));
+    desuscribir.push(FBx.onSnapshot(FBx.collection(db, 'oficina', 'base', 'meses'), { includeMetadataChanges: true }, (s) => {
+      Object.keys(remoto).filter((k) => k.startsWith('m_')).forEach((k) => delete remoto[k]);
+      s.forEach((d) => (remoto['m_' + d.id] = { json: d.data().datos, por: d.data().por, pendiente: d.metadata.hasPendingWrites }));
+      recibido.meses = true; aplicarRemoto();
+      if (!s.metadata.hasPendingWrites && !s.metadata.fromCache) { ultimoOk = Date.now(); if (estado === 'subiendo' && !pendientes()) poner('aldia'); }
+    }, (e) => poner('error', mensaje(e))));
+  }
+  function parar() { desuscribir.forEach((f) => { try { f(); } catch (e) {} }); desuscribir = []; listo = false; }
+
+  /* --- subir lo que cambió --- */
+  function pendientes() { if (!h) return 0; const p = partir(h.obtener()), s = meta.subido || {}; let n = 0; Object.keys(p).forEach((k) => p[k] !== s[k] && n++); Object.keys(s).forEach((k) => !(k in p) && n++); return n; }
+  function programar(ms) { if (!usuario || rol !== 'admin' || aplicando) return; clearTimeout(timer); timer = setTimeout(subirYa, ms === undefined ? 1200 : ms); }
+  async function subirYa() {
+    if (!usuario || rol !== 'admin') return;
+    const p = partir(h.obtener()); const s = meta.subido || {};
+    const cambios = Object.keys(p).filter((k) => p[k] !== s[k]), borrar = Object.keys(s).filter((k) => !(k in p));
+    if (!cambios.length && !borrar.length) { if (listo) poner(navigator.onLine ? 'aldia' : 'sinred'); return; }
+    poner(navigator.onLine ? 'subiendo' : 'sinred');
+    const b = FBx.writeBatch(db);
+    cambios.forEach((k) => b.set(ref(k), { datos: p[k], por: meta.dispositivo, actualizado: FBx.serverTimestamp() }));
+    borrar.forEach((k) => b.delete(ref(k)));
+    cambios.forEach((k) => (s[k] = p[k])); borrar.forEach((k) => delete s[k]);
+    meta.subido = s; guardarMeta();
+    try { await b.commit(); ultimoOk = Date.now(); poner('aldia'); }
+    catch (e) { console.error(e); cambios.forEach((k) => delete s[k]); meta.subido = s; guardarMeta(); poner('error', mensaje(e)); }
+  }
+
+  function mensaje(e) {
+    const c = (e && e.code) || '';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'Correo o contraseña incorrectos.';
+    if (/too-many-requests/.test(c)) return 'Demasiados intentos. Espera unos minutos.';
+    if (/network|unavailable/.test(c)) return 'Sin internet. Se sube cuando vuelva la señal.';
+    if (/permission-denied/.test(c)) return 'Esta cuenta no tiene permiso para Oficina.';
+    if (/resource-exhausted/.test(c)) return 'Se llegó al límite gratis de hoy. Mañana sigue.';
+    return (e && e.message) || 'Algo falló con la nube.';
+  }
+
+  window.addEventListener('online', () => { if (usuario) { poner('subiendo'); programar(0); } });
+  window.addEventListener('offline', () => { if (usuario) poner('sinred'); });
+
+  return {
+    init(ganchos) { h = ganchos; if (meta.activa) arrancar().catch((e) => poner('error', mensaje(e))); },
+    async entrar(correo, clave) {
+      poner('conectando'); await arrancar();
+      try { await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave); return true; }
+      catch (e) { const m = /network/.test((e && e.code) || '') ? 'Sin internet: para entrar necesitas señal.' : mensaje(e); poner('error', m); throw new Error(m); }
+    },
+    async salir() { await subirYa().catch(() => {}); meta.activa = false; meta.subido = {}; delete meta.uid; guardarMeta(); if (auth) await FBx.signOut(auth); poner('apagado'); },
+    async restablecer(correo) { await arrancar(); await FBx.sendPasswordResetEmail(auth, correo.trim()); },
+    programar, subirYa,
+    estado: () => ({ estado, detalle, correo: (usuario && usuario.email) || meta.correo || '', conectado: !!usuario && rol === 'admin', ultimoOk, pendientes: usuario ? pendientes() : 0, activa: !!meta.activa }),
+    _partir: partir, _juntar: juntar,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = NUBE;
+
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -1689,6 +1879,7 @@ if (typeof module !== 'undefined') module.exports = REP;
   function guardar() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('No se pudo guardar: el teléfono no tiene espacio'); }
     recalcular();
+    if (S) NUBE.programar();
   }
   function ponerIds(Dx) {
     let n = Date.now();
@@ -2012,9 +2203,9 @@ if (typeof module !== 'undefined') module.exports = REP;
     const hoy = hoyISO(); const esteMes = ui.mes === hoy.slice(0, 7);
     const ultV = V.ventas.reduce((m, v) => (v.fecha > m ? v.fecha : m), '');
     const c = R.corte(esteMes ? hoy : ultV || V.dias[V.dias.length - 1] || ui.mes + '-01');
-    const sinResp = !S.prefs.ultimoRespaldo || (Date.now() - S.prefs.ultimoRespaldo) / 864e5 > 7;
+    const sinResp = !NUBE.estado().conectado && (!S.prefs.ultimoRespaldo || (Date.now() - S.prefs.ultimoRespaldo) / 864e5 > 7);
     const manana = ENG.addDays(hoy, 1); const rm = R.ruta(manana);
-    return `<div class="hero"><div class="top"><span class="brand">Oficina · Pollos La Roca</span>${mesNav(true)}</div>
+    return `<div class="hero"><div class="top"><button class="nchip" data-ir="nube" id="nchip">${chipNube()}</button>${mesNav(true)}</div>
       <h1><span data-cuenta="${k.ventas}" data-fmt="$">${$$(k.ventas)}</span> <span style="font-size:15px;color:#C8C8C4;font-weight:700">vendido en ${esc(nombreMes().split(' ')[0])}</span></h1>
       ${R.maxVenta ? `<p class="hreg">Ventas registradas del ${fc(R.primeraVenta)} al ${fc(R.maxVenta)}${R.maxVenta.slice(0, 4) !== hoy.slice(0, 4) ? ' de ' + R.maxVenta.slice(0, 4) : ''}${R.maxVenta < ENG.addDays(hoy, -1) ? ' · faltan días' : ''}</p>` : ''}
       <div class="kp3"><div><span>Resultado neto</span><b class="num" data-cuenta="${k.neto}" data-fmt="$">${$$(k.neto)}</b></div><div><span>Margen neto</span><b class="num" data-cuenta="${k.margenNeto}" data-fmt="%">${pct(k.margenNeto)}</b></div><div><span>Pollos vendidos</span><b class="num" data-cuenta="${k.pollos}">${fmt0.format(k.pollos)}</b></div>
@@ -2030,7 +2221,7 @@ if (typeof module !== 'undefined') module.exports = REP;
       ${tarjetaNotas()}
       <div class="h2">Alertas de los datos</div>
       ${pend.length ? pend.map((p) => `<button class="it alerta" data-ir="${p[2]}"><span class="tx"><b style="white-space:normal">${esc(p[1])}</b></span><span aria-hidden="true">›</span></button>`).join('') : '<div class="note green">Todo en orden. No hay alertas.</div>'}
-      ${sinResp ? `<button class="it" data-ir="respaldo"><span class="tx"><b>Saca un respaldo</b><span>${S.prefs.ultimoRespaldo ? 'El último fue hace más de una semana' : 'Todavía no has descargado el Excel del mes'}. Los datos solo viven en este teléfono.</span></span><span aria-hidden="true">›</span></button>` : ''}
+      ${sinResp ? `<button class="it" data-ir="nube"><span class="tx"><b>Tus datos solo están en este teléfono</b><span>Entra con tu cuenta para guardarlos en la nube, o descarga un respaldo${S.prefs.ultimoRespaldo ? ' (el último fue hace más de una semana)' : ''}.</span></span><span aria-hidden="true">›</span></button>` : ''}
       <div class="h2">${c.fecha === hoy ? 'Hoy' : 'Último día con ventas del mes'} · ${fl(c.fecha)}</div>
       <button class="card" data-irc="${c.fecha}" style="border:0;text-align:left;color:inherit">
         <div class="kv"><span>Ventas</span><b>${$$(c.ventas)}</b></div><div class="kv"><span>Entregas</span><b>${c.entregas}</b></div>
@@ -2219,6 +2410,7 @@ if (typeof module !== 'undefined') module.exports = REP;
       ${op('catalogos', 'Catálogos', 'Opciones de las listas')}
       ${op('ajustes', 'Apariencia', 'Modo oscuro, color y tamaño de letra')}
       <div class="h2">Datos</div>
+      ${op('nube', 'Cuenta y nube', NUBE.estado().conectado ? 'Conectado como ' + esc(NUBE.estado().correo) : 'Entra para guardar tus datos en la nube')}
       ${op('respaldo', 'Respaldo y Excel', 'Respaldo completo, Excel de cualquier mes o cargar uno')}
       <p class="ver">Oficina · Pollos La Roca · versión ${VERSION}<br>Los datos se guardan solo en este teléfono.</p></main>`;
   };
@@ -2448,6 +2640,55 @@ if (typeof module !== 'undefined') module.exports = REP;
       </main><button class="fab" data-nuevo="notas"${f === 'notas' ? ' data-tipo="Nota"' : ''}><b>+</b> ${f === 'notas' ? 'Nota' : 'Pendiente'}</button>`;
   };
 
+  /* ---------- cuenta y nube ---------- */
+  function chipNube() {
+    const e = NUBE.estado();
+    const t = { apagado: ['○', 'Solo en este teléfono'], salio: ['○', 'Sin cuenta'], conectando: ['◌', 'Conectando…'], subiendo: ['↑', 'Subiendo…'], aldia: ['✓', 'En la nube'], sinred: ['⚠', 'Sin internet · guardado aquí'], error: ['!', 'Revisa la nube'] }[e.estado] || ['○', ''];
+    return `<span class="nd ${e.estado}" aria-hidden="true">${t[0]}</span><span>${t[1]}</span>`;
+  }
+  function pintarNube() {
+    const c = document.getElementById('nchip'); if (c) c.innerHTML = chipNube();
+    if (ui.sub === 'nube' && !document.activeElement.matches('#nCorreo,#nClave')) { const y = scrollY; render(); scrollTo(0, y); }
+  }
+  const formEntrar = () => `<form class="fent" data-act="entrar" autocomplete="on">
+      <div class="fld"><label for="nCorreo">Correo</label><input class="in" id="nCorreo" type="email" autocomplete="username" inputmode="email" placeholder="coo@pollos.com" value="${esc(NUBE.estado().correo || '')}"></div>
+      <div class="fld"><label for="nClave">Contraseña</label><input class="in" id="nClave" type="password" autocomplete="current-password"></div>
+      <div class="neg" id="nErr" style="font-weight:800;font-size:14.5px">${NUBE.estado().estado === 'error' ? esc(NUBE.estado().detalle) : ''}</div>
+      <button class="btn dark full" type="submit">${NUBE.estado().estado === 'conectando' ? 'Entrando…' : 'Entrar'}</button></form>`;
+  H.nube = () => {
+    const e = NUBE.estado();
+    const hace = (t) => { if (!t) return '—'; const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'hace un momento' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : new Date(t).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }); };
+    return subHeader('Tus datos seguros', 'Cuenta y nube') + `<main>
+      ${e.conectado ? `<div class="card"><div class="row" style="align-items:center"><span class="nbig ${e.estado}">${e.estado === 'aldia' ? '✓' : e.estado === 'sinred' ? '⚠' : e.estado === 'error' ? '!' : '↑'}</span><div style="flex:3"><h2>${e.estado === 'aldia' ? 'Todo está en la nube' : e.estado === 'sinred' ? 'Sin internet' : e.estado === 'error' ? 'Hubo un problema' : 'Subiendo cambios…'}</h2><span class="muted">${esc(e.correo)}</span></div></div>
+          ${e.estado === 'error' ? `<div class="note red">${esc(e.detalle)}</div>` : e.estado === 'sinred' ? '<div class="note">Lo que captures se guarda en el teléfono y se sube solo cuando vuelva la señal.</div>' : ''}
+          <div class="kv"><span>Última vez sincronizado</span><b>${hace(e.ultimoOk)}</b></div><div class="kv"><span>Cambios por subir</span><b>${e.pendientes}</b></div>
+          <div class="row"><button class="btn soft" data-act="subirNube">Subir ahora</button><button class="btn redl" data-act="salirNube">Salir de la cuenta</button></div></div>
+        <div class="note">Puedes abrir Oficina en otro teléfono o en la compu con la misma cuenta y ver lo mismo. Si capturas en dos al mismo tiempo, gana el último cambio que llegue.</div>`
+      : `<div class="card"><h2>Entra con tu cuenta</h2><p class="muted" style="margin:0">Tus datos se guardan en la nube (Firebase) y se ven igual en cualquier teléfono o en la compu. Sin señal sigue funcionando y sube después.</p>${formEntrar()}
+          <p class="muted" style="margin:0">Si se te olvida la contraseña, se cambia en la consola de Firebase → Authentication.</p></div>`}
+      <p class="ver">Proyecto: pollos-la-roca · dispositivo ${esc((JSON.parse(localStorage.getItem('pollos-oficina-nube') || '{}').dispositivo) || '')}</p></main>`;
+  };
+  function preguntarNube() {
+    return new Promise((ok) => {
+      FS = { tipo: 'nubeElegir' }; marcarHoja();
+      const D0 = D(); const nV = D0.ventas.length, nC = D0.clientes.length;
+      $sheet.innerHTML = `<div class="scrim entra"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="nh"><div class="grab"></div>
+        <div class="hd"><h2 id="nh">Ya hay datos en la nube</h2></div>
+        <p class="muted" style="margin:0">Tu cuenta ya tiene datos guardados, y este teléfono también tiene los suyos (${nV} ventas, ${nC} clientes). ¿Con cuáles te quedas?</p>
+        <button class="btn dark full" data-elige="nube">Usar los de la nube</button>
+        <button class="btn ghost full" data-elige="telefono">Subir los de este teléfono (reemplaza la nube)</button>
+        <p class="muted" style="margin:0">Si no estás seguro, usa los de la nube. Antes descargo un respaldo de lo que hay en este teléfono.</p></div></div>`;
+      $sheet.hidden = false; document.body.style.overflow = 'hidden';
+      $sheet.querySelectorAll('[data-elige]').forEach((b) => b.addEventListener('click', async () => { const v = b.dataset.elige; if (v === 'nube') { try { await exportarJSON(); } catch (e) {} } cerrarHoja(); ok(v); }, { once: true }));
+    });
+  }
+  NUBE.init({
+    obtener: () => (S && S.datos) || null,
+    aplicar: (Dx) => { ponerIds(Dx); if (!S) S = { v: 2, prefs: {} }; S.datos = Dx; ui.mes = ui.mes || null; guardar(); render(); },
+    alCambiar: () => pintarNube(),
+    preguntar: preguntarNube,
+  });
+
   H.respaldo = () => subHeader('Tus datos', 'Respaldo y Excel') + `<main>
     <div class="note">Los datos viven solo en este teléfono. Si se borra el navegador o cambias de teléfono, se pierden. Descarga el respaldo seguido y guárdalo en tu OneDrive.</div>
     <div class="card"><h2>Respaldo completo</h2><p class="muted" style="margin:0">Un solo archivo con todo: todos los meses, clientes y parámetros. Sirve para pasar la app a otro teléfono.</p>
@@ -2539,6 +2780,7 @@ if (typeof module !== 'undefined') module.exports = REP;
     <label class="btn dark full" style="cursor:pointer">Cargar mi Excel<input type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-act="importarExcel" hidden></label>
     <label class="btn ghost full" style="cursor:pointer">Cargar un respaldo (.json)<input type="file" accept=".json,application/json" data-act="importarJSON" hidden></label>
     <button class="btn ghost full" data-act="empezarVacio">Empezar en blanco</button>
+    <div class="card" style="margin-top:6px"><h2>¿Ya la usas en otro teléfono?</h2><p class="muted" style="margin:0">Entra con tu cuenta y se bajan tus datos de la nube.</p>${formEntrar()}</div>
     <p class="ver">Versión ${VERSION}</p></div>`;
 
   /* ---------- render ---------- */
@@ -2645,7 +2887,7 @@ if (typeof module !== 'undefined') module.exports = REP;
     }
     if (a === 'exportarExcel') return exportarExcel(ui.mes);
     if (a === 'exportarJSON') return exportarJSON();
-    if (a === 'borrarTodo') { if (!ui.confBorrar) { ui.confBorrar = true; render(); return; } localStorage.removeItem(KEY); S = null; ui.confBorrar = false; ui.tab = 'inicio'; ui.sub = null; render(); return; }
+    if (a === 'borrarTodo') { if (!ui.confBorrar) { ui.confBorrar = true; render(); return; } if (NUBE.estado().activa) await NUBE.salir(); localStorage.removeItem(KEY); S = null; ui.confBorrar = false; ui.tab = 'inicio'; ui.sub = null; render(); return; }
     if (a === 'empezarVacio') { S = { v: 2, datos: XL.datosVacios(hoyISO()), prefs: {} }; ponerIds(S.datos); guardar(); ui.tab = 'mas'; ui.sub = 'param'; render(); toast('Llena el inicio de registros y los precios'); return; }
     if (a === 'nuevoPrecio') { const p = paramHoy(); ui.cambioPrecio = { desde: hoyISO(), precioVivo: p.precioVivo, precioLimpio: p.precioLimpio, sueldosSemana: p.sueldosSemana, diasSemana: p.diasSemana }; render(); return; }
     if (a === 'cancelPrecio') { ui.cambioPrecio = null; render(); return; }
@@ -2663,6 +2905,8 @@ if (typeof module !== 'undefined') module.exports = REP;
       else { guardar(); render(); }
       if (n.hecha) toast('¡Hecho! ✓'); return;
     }
+    if (a === 'subirNube') { NUBE.subirYa(); toast('Subiendo…'); return; }
+    if (a === 'salirNube') { if (!ui.confSalir) { ui.confSalir = true; t.textContent = 'Toca otra vez para salir'; return; } ui.confSalir = false; await NUBE.salir(); toast('Saliste de la cuenta. Los datos siguen en este teléfono.'); render(); return; }
     if (a === 'limpiarBusca') { ui.buscar = ''; render(); return; }
     if (a === 'repDia') return generarReporte('dia', d.f);
     if (a === 'repSem') return generarReporte('sem', d.f);
@@ -2672,6 +2916,13 @@ if (typeof module !== 'undefined') module.exports = REP;
     if (a === 'aplicarPdf') return aplicarPdfs();
     if (a === 'compartirRuta') return compartirTexto(textoRuta(), 'Ruta ' + fc(ui.fechas.ruta));
     if (a === 'compartirCorte') return compartirTexto(textoCorte(), 'Corte ' + fc(ui.fechas.corte));
+  });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.dataset.act !== 'entrar') return; e.preventDefault();
+    const c = document.getElementById('nCorreo').value, k = document.getElementById('nClave').value, err = document.getElementById('nErr');
+    if (!c || !k) { err.textContent = 'Escribe tu correo y contraseña.'; return; }
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Entrando…';
+    try { await NUBE.entrar(c, k); toast('Conectado. Sincronizando…'); } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'Entrar'; }
   });
   document.addEventListener('submit', (e) => {
     const f = e.target; if (f.dataset.act !== 'notaRapida') return; e.preventDefault();
