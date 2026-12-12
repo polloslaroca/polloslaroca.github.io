@@ -981,7 +981,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.10.0';
+  const VERSION = '2.11.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1065,7 +1065,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (!hoja.cargador) hoja.cargador = nombre();
   }
   function agregarDia(f) { const s = new Set(ls.get(K.dias, [])); s.add(f); ls.set(K.dias, [...s]); }
-  function tocar() { hoja.updatedAt = Date.now(); if (!ls.set(K.hoja(hoja.fecha), hoja)) toast('No se pudo guardar en el teléfono'); agregarDia(hoja.fecha); if (window.NUBEC) NUBEC.programar(); }
+  let enviandoNube = false;
+  function tocar() { if (!enviandoNube && hoja.enviadaNube) hoja.enviadaNube = 0; hoja.updatedAt = Date.now(); if (!ls.set(K.hoja(hoja.fecha), hoja)) toast('No se pudo guardar en el teléfono'); agregarDia(hoja.fecha); if (window.NUBEC) NUBEC.programar(); }
 
   /* ---------- estado de pantalla ---------- */
   let q = '', editName = false, tab = 'inicio';
@@ -1143,7 +1144,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     h += `<button type="button" class="btn dashed" data-act="nuevoCli">+ Registrar cliente nuevo</button>`;
     if (hoja.filas.length) h += `<button type="button" class="btn redl" data-act="borrarHoja">Borrar la hoja de este día</button>`;
     h += `</main>`;
-    h += `<div class="dock"><button type="button" class="btn dark" data-act="enviar">${ic.send}${hoja.enviada ? 'Volver a enviar la hoja' : 'Enviar hoja del día'}</button></div>`;
+    if (window.NUBEC && NUBEC.estado().activa) {
+      const env = hoja.enviadaNube;
+      if (env && s.n) h += `<div class="note" style="background:rgba(140,212,60,.18);color:inherit">${ic.ok}<span><b>Hoja enviada a Pollos La Roca</b> a las ${new Date(env).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}. Si cambias algo, vuelve a enviarla.</span></div>`;
+      h += `<div class="dock"><button type="button" class="btn dark" data-act="enviarNube">${ic.send}${env ? 'Volver a enviar' : 'Enviar a Pollos La Roca'}</button><button type="button" class="btn ghost sm" data-act="enviar" style="height:44px">${ic.pdf}Mandar PDF</button></div>`;
+    } else h += `<div class="dock"><button type="button" class="btn dark" data-act="enviar">${ic.send}${hoja.enviada ? 'Volver a enviar la hoja' : 'Enviar hoja del día'}</button></div>`;
     return h;
   }
   function buscar(texto) {
@@ -1441,7 +1446,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     (v, cerrar) => {
       let pdf = null, fallo = null;
       try { pdf = generarPDF(); } catch (e) { fallo = e; }
-      const marcar = () => { hoja.enviada = Date.now(); tocar(); render(); };
+      const marcar = () => { hoja.enviada = Date.now(); enviandoNube = true; tocar(); enviandoNube = false; render(); };
       $('#eTxt', v).onclick = () => { copiar(); };
       $('#ePdf', v).onclick = () => { if (fallo) return errorPDF(fallo); cerrar(); descargarPDF(pdf); };
       $('#eSi', v).onclick = () => {
@@ -1453,6 +1458,32 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         navigator.share({ files: [file], title: 'Ventas en ruta ' + hoja.fecha })
           .then(() => { cerrar(); marcar(); toast('Hoja enviada'); })
           .catch(e => { if (e && e.name === 'AbortError') return; cerrar(); descargarPDF(pdf); marcar(); });
+      };
+    });
+  }
+  /* ---------- enviar la hoja a Pollos La Roca (nube) ---------- */
+  function enviarNube() {
+    const s = sumar(hoja);
+    if (!s.n) { toast('Anota al menos una venta antes de enviar'); return; }
+    sheet(`${cabeza('Enviar a Pollos La Roca')}
+      <p>${esc(fechaCap(hoja.fecha))} · Chofer: ${esc(hoja.chofer || '—')} · Cargador: ${esc(hoja.cargador || nombre())}</p>
+      <div class="resumen3"><div><small>Ventas</small><b>${s.n}</b></div><div><small>Piezas</small><b>${s.p}</b></div><div><small>Total</small><b>${corto(s.t)}</b></div></div>
+      <div id="envEstado"><p>Revisa que estén todas las ventas del día y toca Enviar.</p></div>
+      <button type="button" class="btn yel" id="envSi" style="height:62px;font-size:18px" data-focus>${ic.send}Enviar</button>`,
+    (v, cerrar) => {
+      const est = $('#envEstado', v), bt = $('#envSi', v);
+      bt.onclick = async () => {
+        bt.disabled = true; bt.innerHTML = 'Enviando…';
+        est.innerHTML = `<div class="note">${ic.info}<span><b>Enviando…</b> No cierres la app.</span></div>`;
+        enviandoNube = true; hoja.enviadaNube = Date.now(); tocar(); enviandoNube = false;
+        const ok = await NUBEC.enviar(hoja.fecha);
+        if (ok) {
+          est.innerHTML = `<div class="note" style="background:rgba(140,212,60,.2);color:inherit">${ic.ok}<span><b>¡Enviada!</b> Tu hoja ya llegó a Pollos La Roca.</span></div>`;
+          bt.innerHTML = 'Listo'; bt.disabled = false; bt.onclick = () => { cerrar(); render(); };
+        } else {
+          est.innerHTML = `<div class="note red">${ic.info}<span><b>Sin señal.</b> La hoja quedó guardada y se envía sola en cuanto haya señal. Puedes cerrar la app.</span></div>`;
+          bt.innerHTML = 'Entendido'; bt.disabled = false; bt.onclick = () => { cerrar(); render(); };
+        }
       };
     });
   }
@@ -1550,6 +1581,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (a === 'irHoy') { cargarHoja(hoy()); render(); }
     else if (a === 'borrarHoja') borrarHoja();
     else if (a === 'enviar') enviarHoja();
+    else if (a === 'enviarNube') enviarNube();
     else if (a === 'irNube') { tab = 'config'; q = ''; render(); setTimeout(() => { const c = $('#cNube'); if (c) c.scrollIntoView({ block: 'center' }); }, 50); }
     else if (a === 'sinCuenta') { try { localStorage.setItem(SINCUENTA, '1'); } catch (err) {} render(); }
     else if (a === 'nubeSalir') { NUBEC.salir().then(() => { nubeErr = ''; render(); }); }

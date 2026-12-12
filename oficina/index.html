@@ -354,6 +354,9 @@ body,.card,.it,.tile,.btn,.in,.search,.chip,.sheet,.tabs,.hero{transition:backgr
 .fent{display:flex;flex-direction:column;gap:10px}
 
 .logo.pulso{animation:latido 1.4s ease-in-out infinite}
+.toast .tacc{margin-left:10px;border:0;border-radius:999px;padding:6px 12px;font:inherit;font-weight:900;background:var(--yellow);color:var(--on-acc);cursor:pointer}
+.lnk{border:0;background:transparent;padding:0;font:inherit;font-weight:800;text-decoration:underline;color:inherit;cursor:pointer}
+.it em.rev{color:var(--muted);font-style:normal;opacity:.85}
 
 </style>
 </head>
@@ -611,18 +614,19 @@ const ENG = (() => {
       }
       const galMes = dias.map((d) => galeraDe[d]);
       const vM = ventas.filter((v) => enMes(v.fecha));
+      const hastaRevM = (D.config && D.config.alertasHasta) || '';
       const tablero = {
         inventarioOk: !!I.fecha && N(I.aves) > 0 && N(I.costo) > 0,
-        ventasAlertas: vM.filter((v) => v.alertas).length,
-        lotesAlertas: lotes.filter((l) => enMes(l.fecha) && l.alertas).length,
-        gastosAlertas: gastos.filter((g) => enMes(g.fecha) && g.alertas).length,
-        diasSinConteo: galMes.filter((g) => /Sin conteo/.test(g.alertas)).length,
-        diasNegativos: galMes.filter((g) => g.M < 0).length,
+        ventasAlertas: vM.filter((v) => v.alertas && !v.silenciada).length,
+        lotesAlertas: lotes.filter((l) => enMes(l.fecha) && l.alertas && !l.silenciada).length,
+        gastosAlertas: gastos.filter((g) => enMes(g.fecha) && g.alertas && !g.silenciada).length,
+        diasSinConteo: galMes.filter((g) => /Sin conteo/.test(g.alertas) && !g.silenciada).length,
+        diasNegativos: galMes.filter((g) => g.M < 0 && !g.silenciada).length,
         avesReponer: pendTotal, porCobrar,
-        pedidosNoEntregados: pedidos.filter((p) => enMes(p.fecha) && (p.estado === 'No entregado' || p.estado === 'Entregado incompleto')).length,
-        pedidosAlertas: pedidos.filter((p) => enMes(p.fecha) && p.alertas).length,
-        incidAlertas: incidencias.filter((x) => x.alertas && (enMes(x.fecha) || x.pendientes > 0)).length,
-        abonosAlertas: abonos.filter((a) => enMes(a.fecha) && a.alertas).length,
+        pedidosNoEntregados: pedidos.filter((p) => enMes(p.fecha) && !p.silenciada && !(p.revisada || (hastaRevM && p.fecha < hastaRevM)) && (p.estado === 'No entregado' || p.estado === 'Entregado incompleto')).length,
+        pedidosAlertas: pedidos.filter((p) => enMes(p.fecha) && p.alertas && !p.silenciada).length,
+        incidAlertas: incidencias.filter((x) => x.alertas && !x.silenciada && (enMes(x.fecha) || x.pendientes > 0)).length,
+        abonosAlertas: abonos.filter((a) => enMes(a.fecha) && a.alertas && !a.silenciada).length,
       };
       const ult = galMes.length ? galMes[galMes.length - 1] : null;
       const kpis = { ventas: tot.ventas, neto: tot.neto, margenNeto: tot.ventas ? tot.neto / tot.ventas : 0, pollos: tot.piezas, porCobrar, avesGalera: ult ? ult.M : 0 };
@@ -667,6 +671,11 @@ const ENG = (() => {
         ventas: vM, lotes: lotes.filter((l) => enMes(l.fecha)), gastos: gastos.filter((g) => enMes(g.fecha)), abonos: abonos.filter((a) => enMes(a.fecha)),
         pedidos: pedidos.filter((p) => enMes(p.fecha)), incidencias: incidencias.filter((x) => enMes(x.fecha) || x.pendientes > 0), param: paramEn(D, ini) });
     };
+    // alertas ya revisadas: no cuentan en Inicio (una por una, o todo lo anterior a una fecha)
+    const hastaRev = (D.config && D.config.alertasHasta) || '';
+    const sil = (x, rev) => !!(rev || (hastaRev && x.fecha && x.fecha < hastaRev));
+    [ventas, lotes, gastos, pedidos, incidencias, abonos].forEach((arr) => arr.forEach((x) => { x.silenciada = !!x.alertas && sil(x, x.revisada); }));
+    galera.forEach((g) => { g.silenciada = sil(g, (D.galera && D.galera[g.fecha] || {}).revisada); });
     const fechasVenta = ventas.map((v) => v.fecha).filter(Boolean).sort();
     const mesesConDatos = [...new Set([...(I.fecha ? [ymDe(I.fecha)] : []), ...fechasTodas.map(ymDe)])].sort();
 
@@ -1786,7 +1795,7 @@ const NUBE = (() => {
     }, (e) => poner('error', mensaje(e))));
     // hojas que suben el cargador (y luego el chofer): solo se leen, la oficina decide cuándo acomodarlas
     desuscribir.push(FBx.onSnapshot(FBx.collection(db, 'cargador'), (s) => {
-      const L = []; s.forEach((d) => { try { const x = d.data(); L.push({ fecha: d.id, subido: (x.actualizado && x.actualizado.toMillis && x.actualizado.toMillis()) || 0, correo: x.correo || '', cambio: x.cambio || 0, cargador: x.cargador || '', chofer: x.chofer || '', ventas: x.ventas || 0, piezas: x.piezas || 0, total: x.total || 0, hoja: JSON.parse(x.hoja) }); } catch (e) {} });
+      const L = []; s.forEach((d) => { try { const x = d.data(); L.push({ fecha: d.id, subido: (x.actualizado && x.actualizado.toMillis && x.actualizado.toMillis()) || 0, correo: x.correo || '', cambio: x.cambio || 0, cargador: x.cargador || '', chofer: x.chofer || '', ventas: x.ventas || 0, enviada: x.enviada || 0, piezas: x.piezas || 0, total: x.total || 0, hoja: JSON.parse(x.hoja) }); } catch (e) {} });
       hojasCargador = L.sort((a, b) => a.fecha.localeCompare(b.fecha)); if (h.alCargador) h.alCargador();
     }, (e) => console.error(e)));
   }
@@ -1847,7 +1856,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.9.0';
+  const VERSION = '1.10.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -1931,10 +1940,11 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   const paramHoy = () => ENG.paramEn(D(), hoyISO());
 
   let toastT;
-  function toast(msg) {
+  function toast(msg, accion, fn) {
     let t = document.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.textContent = msg; t.hidden = false; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
-    clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2600);
+    if (accion) { const b = document.createElement('button'); b.className = 'tacc'; b.textContent = accion; b.onclick = () => { t.hidden = true; fn(); }; t.appendChild(b); }
+    clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), accion ? 6000 : 2600);
   }
 
   /* ---------- íconos ---------- */
@@ -2117,6 +2127,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       <div class="grab"></div>
       <div class="hd"><h2 id="fh">${FS.id ? 'Editar ' : col.fem ? 'Nueva ' : 'Nuevo '}${esc(col.uno)}</h2><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></div>
       ${FD.ayuda ? `<div class="note">${esc(FD.ayuda)}</div>` : ''}
+      ${botonRevisar()}
       ${body}
       ${FS.tipo === 'ventas' && !FS.verPago && o.pago !== 'Crédito' && o.pago !== 'Parcial' ? '<button type="button" class="btn sm soft" data-act="verPago" style="align-self:flex-start">Quedó a deber algo</button>' : ''}
       ${FD.prev ? `<div class="prev" id="prev">${FD.prev(o)}</div>` : ''}
@@ -2127,6 +2138,22 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (nuevo) $sheet.querySelector('.scrim').classList.add('entra');
     const sh = $sheet.querySelector('.sheet'); sh.scrollTop = scroll;
     if (nuevo) { const first = $sheet.querySelector('.fld input:not([type=date]), .fld .pick'); if (first && first.classList.contains('pick') && !o.cliente) setTimeout(() => first.focus(), 50); }
+  }
+  function botonRevisar() {
+    if (!FS || !FS.id || !R[FS.tipo]) return '';
+    const r = R[FS.tipo].find((x) => x.id === FS.id); if (!r || !(r.alertas || r.estado === 'No entregado' || r.estado === 'Entregado incompleto')) return '';
+    return `<div class="note ${FS.draft.revisada ? '' : 'red'}" style="display:flex;flex-direction:column;gap:8px"><span>${FS.draft.revisada ? '✓ Revisada · ' : '⚠ '}${esc(r.alertas || r.estado)}</span><button type="button" class="btn ${FS.draft.revisada ? 'ghost' : 'dark'} sm" data-act="revisarUno" style="align-self:flex-start">${FS.draft.revisada ? '↺ Volver a avisarme' : '✓ Ya lo revisé, no me avises más'}</button></div>`;
+  }
+  function revisarUno() {
+    if (!FS) return;
+    if (FS.tipo === 'galera') {
+      const G = D().galera; const g = G[FS.fecha] || (G[FS.fecha] = {});
+      if (g.revisada) delete g.revisada; else g.revisada = true; FS.draft.revisada = g.revisada; guardar(); pintarGalera(); return;
+    }
+    const rec = D()[FS.tipo].find((x) => x.id === FS.id); if (!rec) return;
+    if (rec.revisada) delete rec.revisada; else rec.revisada = true;
+    if (rec.revisada) FS.draft.revisada = true; else delete FS.draft.revisada;
+    guardar(); pintarForm(); toast(rec.revisada ? 'Listo, ya no te aviso de esta' : 'Te vuelvo a avisar');
   }
   function leerCampo(el) {
     const k = el.dataset.k; let v = el.value.trim();
@@ -2258,6 +2285,8 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       </div>
       ${tarjetaNotas()}
       <div class="h2">Alertas de los datos</div>
+      ${pend.length ? `<button class="btn soft full" data-act="revisarTodo">✓ Ya revisé todo lo de antes de hoy</button>` : ''}
+      ${D().config && D().config.alertasHasta ? `<p class="muted" style="margin:0">Las alertas de antes del ${esc(fl(D().config.alertasHasta))} ya están revisadas. <button class="lnk" data-act="mostrarAlertas">Volver a mostrarlas</button></p>` : ''}
       ${pend.length ? pend.map((p) => `<button class="it alerta" data-ir="${p[2]}"><span class="tx"><b style="white-space:normal">${esc(p[1])}</b></span><span aria-hidden="true">›</span></button>`).join('') : '<div class="note green">Todo en orden. No hay alertas.</div>'}
       ${sinResp ? `<button class="it" data-ir="nube"><span class="tx"><b>Tus datos solo están en este teléfono</b><span>Entra con tu cuenta para guardarlos en la nube, o descarga un respaldo${S.prefs.ultimoRespaldo ? ' (el último fue hace más de una semana)' : ''}.</span></span><span aria-hidden="true">›</span></button>` : ''}
       <div class="h2">${c.fecha === hoy ? 'Hoy' : 'Último día con ventas del mes'} · ${fl(c.fecha)}</div>
@@ -2298,9 +2327,9 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     const d = ui.fechas[tipo] || defecto; ui.fechas[tipo] = d;
     let items = R[tipo].filter((x) => x.fecha === d);
     let tituloLista = '';
-    if (fil === 'alertas') { items = R[tipo].filter((x) => x.alertas); tituloLista = 'Con alertas (todo el mes)'; }
-    if (fil === 'problemas') { items = R[tipo].filter((x) => x.alertas || x.estado === 'No entregado' || x.estado === 'Entregado incompleto'); tituloLista = 'No entregados o con alertas'; }
-    const nAl = R[tipo].filter((x) => x.alertas).length;
+    if (fil === 'alertas') { items = R[tipo].filter((x) => x.alertas && !x.silenciada); tituloLista = 'Con alertas (todo el mes)'; }
+    if (fil === 'problemas') { items = R[tipo].filter((x) => (x.alertas && !x.silenciada) || x.estado === 'No entregado' || x.estado === 'Entregado incompleto'); tituloLista = 'No entregados o con alertas'; }
+    const nAl = R[tipo].filter((x) => x.alertas && !x.silenciada).length;
     return subHeader(COL[tipo].desc, COL[tipo].titulo) + `<main>
       ${fil ? `<div class="row"><b style="font-size:16px">${tituloLista}</b><button class="btn sm soft" style="flex:none" data-fil="${tipo}:">Ver por día</button></div>` : dnav(tipo, d)}
       ${!fil && nAl ? `<button class="note red" style="border:0;text-align:left" data-fil="${tipo}:${tipo === 'pedidos' ? 'problemas' : 'alertas'}">${nAl} con alertas en el mes · ver</button>` : ''}
@@ -2308,21 +2337,21 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       ${items.length ? items.map(itemFn).join('') : `<div class="empty">Nada capturado ${fil ? '' : 'este día'}.</div>`}
       </main><button class="fab" data-nuevo="${tipo}"><b>+</b> ${cap(COL[tipo].uno)}</button>`;
   }
-  H.ventas = () => listaFecha('ventas', fechaDefecto(), (v) => `<button class="it${v.alertas ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${esc(v.cliente)}</b><span>${ui.filtros.ventas ? fc(v.fecha) + ' · ' : ''}${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg limpio' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}</span>${v.alertas ? `<em>${esc(v.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(v.total)}</b>${v.pago === 'Crédito' || v.pago === 'Parcial' ? `<span class="tag red">${v.pago}${v.debe ? ' · ' + $$(v.debe) : ''}</span>` : ''}</span></button>`,
+  H.ventas = () => listaFecha('ventas', fechaDefecto(), (v) => `<button class="it${v.alertas && !v.silenciada ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${esc(v.cliente)}</b><span>${ui.filtros.ventas ? fc(v.fecha) + ' · ' : ''}${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg limpio' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}</span>${v.alertas ? `<em${v.silenciada ? ' class="rev"' : ''}>${v.silenciada ? '✓ Revisada · ' : ''}${esc(v.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(v.total)}</b>${v.pago === 'Crédito' || v.pago === 'Parcial' ? `<span class="tag red">${v.pago}${v.debe ? ' · ' + $$(v.debe) : ''}</span>` : ''}</span></button>`,
     (vs) => vs.length ? `<div class="card"><div class="kv"><span>${vs.length} entregas · ${fmt0.format(vs.reduce((s, v) => s + N(v.piezas), 0))} pollos</span><b>${$$(vs.reduce((s, v) => s + v.total, 0))}</b></div></div>` : '');
-  H.pedidos = () => listaFecha('pedidos', ENG.addDays(hoyISO(), 1), (p) => `<button class="it${p.alertas ? ' alerta' : ''}" data-edit="pedidos:${p.id}"><span class="tx"><b>${esc(p.cliente)}</b><span>${ui.filtros.pedidos ? fc(p.fecha) + ' · ' : ''}${esc(p.comunidad)}${p.ruta ? ' · ' + esc(p.ruta) : ''}${p.repoLlevar ? ' · llevar ' + p.repoLlevar + ' repo' : ''}</span>${p.alertas ? `<em>${esc(p.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg' : ''}</b>${tagEstado(p.estado)}</span></button>`,
+  H.pedidos = () => listaFecha('pedidos', ENG.addDays(hoyISO(), 1), (p) => `<button class="it${p.alertas && !p.silenciada ? ' alerta' : ''}" data-edit="pedidos:${p.id}"><span class="tx"><b>${esc(p.cliente)}</b><span>${ui.filtros.pedidos ? fc(p.fecha) + ' · ' : ''}${esc(p.comunidad)}${p.ruta ? ' · ' + esc(p.ruta) : ''}${p.repoLlevar ? ' · llevar ' + p.repoLlevar + ' repo' : ''}</span>${p.alertas ? `<em${p.silenciada ? ' class="rev"' : ''}>${p.silenciada ? '✓ Revisada · ' : ''}${esc(p.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg' : ''}</b>${tagEstado(p.estado)}</span></button>`,
     (ps) => ps.length ? `<div class="card"><div class="kv"><span>${ps.filter((p) => p.estado !== 'Cancelado').length} pedidos</span><b>${fmt0.format(ps.filter((p) => p.estado !== 'Cancelado' && !ENG.esLimpio(p.producto)).reduce((s, p) => s + N(p.cantidad), 0))} pollos</b></div></div>` : '');
-  H.gastos = () => listaFecha('gastos', fechaDefecto(), (g) => `<button class="it${g.alertas ? ' alerta' : ''}" data-edit="gastos:${g.id}"><span class="tx"><b>${esc(g.categoria || 'Sin categoría')}</b><span>${ui.filtros.gastos ? fc(g.fecha) + ' · ' : ''}${esc(g.descripcion || g.notas || g.metodo || '')}</span>${g.alertas ? `<em>${esc(g.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(g.importe)}</b></span></button>`,
+  H.gastos = () => listaFecha('gastos', fechaDefecto(), (g) => `<button class="it${g.alertas && !g.silenciada ? ' alerta' : ''}" data-edit="gastos:${g.id}"><span class="tx"><b>${esc(g.categoria || 'Sin categoría')}</b><span>${ui.filtros.gastos ? fc(g.fecha) + ' · ' : ''}${esc(g.descripcion || g.notas || g.metodo || '')}</span>${g.alertas ? `<em${g.silenciada ? ' class="rev"' : ''}>${g.silenciada ? '✓ Revisada · ' : ''}${esc(g.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(g.importe)}</b></span></button>`,
     (gs) => gs.length ? `<div class="card"><div class="kv"><span>Total del día</span><b>${$$(gs.reduce((s, g) => s + N(g.importe), 0))}</b></div></div>` : '');
 
   function listaSimple(tipo, itemFn, cabecera) {
     const items = V[tipo].slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
     return subHeader(COL[tipo].desc, COL[tipo].titulo) + `<main><div style="display:flex;justify-content:center">${mesNav()}</div>${cabecera || ''}${items.length ? items.map(itemFn).join('') : '<div class="empty">Nada capturado todavía.</div>'}</main><button class="fab" data-nuevo="${tipo}"><b>+</b> ${cap(COL[tipo].uno)}</button>`;
   }
-  H.lotes = () => listaSimple('lotes', (l) => `<button class="it${l.alertas ? ' alerta' : ''}" data-edit="lotes:${l.id}"><span class="tx"><b>${fl(l.fecha)} · ${esc(l.lote)}</b><span>${nn(l.netas)} aves netas · ${nn(l.peso)} kg · ${$c(l.precioKg)}/kg${l.proveedor ? ' · ' + esc(l.proveedor) : ''}</span>${l.alertas ? `<em>${esc(l.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(l.costo)}</b><span class="muted">${$c(l.costoAve)}/ave</span></span></button>`);
-  H.abonos = () => listaSimple('abonos', (a) => `<button class="it${a.alertas ? ' alerta' : ''}" data-edit="abonos:${a.id}"><span class="tx"><b>${esc(a.cliente)}</b><span>${fl(a.fecha)} · ${esc(a.metodo || '')} · saldo ${$$(a.saldo)}</span>${a.alertas ? `<em>${esc(a.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(a.importe)}</b></span></button>`,
+  H.lotes = () => listaSimple('lotes', (l) => `<button class="it${l.alertas && !l.silenciada ? ' alerta' : ''}" data-edit="lotes:${l.id}"><span class="tx"><b>${fl(l.fecha)} · ${esc(l.lote)}</b><span>${nn(l.netas)} aves netas · ${nn(l.peso)} kg · ${$c(l.precioKg)}/kg${l.proveedor ? ' · ' + esc(l.proveedor) : ''}</span>${l.alertas ? `<em${l.silenciada ? ' class="rev"' : ''}>${l.silenciada ? '✓ Revisada · ' : ''}${esc(l.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(l.costo)}</b><span class="muted">${$c(l.costoAve)}/ave</span></span></button>`);
+  H.abonos = () => listaSimple('abonos', (a) => `<button class="it${a.alertas && !a.silenciada ? ' alerta' : ''}" data-edit="abonos:${a.id}"><span class="tx"><b>${esc(a.cliente)}</b><span>${fl(a.fecha)} · ${esc(a.metodo || '')} · saldo ${$$(a.saldo)}</span>${a.alertas ? `<em${a.silenciada ? ' class="rev"' : ''}>${a.silenciada ? '✓ Revisada · ' : ''}${esc(a.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(a.importe)}</b></span></button>`,
     `<div class="note">Solo pagos que llegan después de una venta a crédito o parcial.</div>`);
-  H.incidencias = () => listaSimple('incidencias', (x) => `<button class="it${x.alertas ? ' alerta' : ''}" data-edit="incidencias:${x.id}"><span class="tx"><b>${esc(x.cliente)}</b><span>${fl(x.fecha)} · ${nn(x.aves)} ${esc((x.dano || '').toLowerCase())} · repuestas ${x.repuestas} de ${x.aReponer}</span>${x.alertas ? `<em>${esc(x.alertas)}</em>` : ''}</span><span class="rt"><b>${x.pendientes || ''}</b>${tagEstado(x.estado)}</span></button>`,
+  H.incidencias = () => listaSimple('incidencias', (x) => `<button class="it${x.alertas && !x.silenciada ? ' alerta' : ''}" data-edit="incidencias:${x.id}"><span class="tx"><b>${esc(x.cliente)}</b><span>${fl(x.fecha)} · ${nn(x.aves)} ${esc((x.dano || '').toLowerCase())} · repuestas ${x.repuestas} de ${x.aReponer}</span>${x.alertas ? `<em${x.silenciada ? ' class="rev"' : ''}>${x.silenciada ? '✓ Revisada · ' : ''}${esc(x.alertas)}</em>` : ''}</span><span class="rt"><b>${x.pendientes || ''}</b>${tagEstado(x.estado)}</span></button>`,
     R.pendTotal ? `<div class="card"><div class="kv"><span>Aves pendientes de reponer</span><b>${R.pendTotal}</b></div></div>` : '');
 
   H.galera = () => {
@@ -2331,7 +2360,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     return subHeader('Inventario y cuadre diario', 'Galera') + `<main><div style="display:flex;justify-content:center">${mesNav()}</div>
       ${!D().inicio.fecha ? '<div class="note red">Falta la fecha de inicio y el inventario inicial en Parámetros.</div>' : ''}
       <div class="note">Al cierre: muertos, conteo físico, aves cargadas y las que regresaron. Si el conteo no cuadra, manda el conteo y se pide el motivo.</div>
-      ${dias.slice().reverse().map((g) => `<button class="it${g.alertas ? ' alerta' : ''}" data-galera="${g.fecha}"><span class="tx"><b>${fl(g.fecha)}${g.fecha === hoy ? ' · hoy' : ''}</b><span>Inicio ${nn(g.inicio)}${g.llegadas ? ' + ' + nn(g.llegadas) + ' llegaron' : ''} − ${nn(g.salieron)} salieron${g.muertos ? ' − ' + g.muertos + ' muertos' : ''} = ${nn(g.deberia)}</span>${g.alertas ? `<em>${esc(g.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(g.M)}</b>${g.conteo === null ? '<span class="tag yel">Sin conteo</span>' : g.dif ? `<span class="tag red">Dif ${g.dif > 0 ? '+' : ''}${nn(g.dif)}</span>` : '<span class="tag ok">Cuadra</span>'}</span></button>`).join('')}
+      ${dias.slice().reverse().map((g) => `<button class="it${g.alertas && !g.silenciada ? ' alerta' : ''}" data-galera="${g.fecha}"><span class="tx"><b>${fl(g.fecha)}${g.fecha === hoy ? ' · hoy' : ''}</b><span>Inicio ${nn(g.inicio)}${g.llegadas ? ' + ' + nn(g.llegadas) + ' llegaron' : ''} − ${nn(g.salieron)} salieron${g.muertos ? ' − ' + g.muertos + ' muertos' : ''} = ${nn(g.deberia)}</span>${g.alertas ? `<em${g.silenciada ? ' class="rev"' : ''}>${g.silenciada ? '✓ Revisada · ' : ''}${esc(g.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(g.M)}</b>${g.conteo === null ? '<span class="tag yel">Sin conteo</span>' : g.dif ? `<span class="tag red">Dif ${g.dif > 0 ? '+' : ''}${nn(g.dif)}</span>` : '<span class="tag ok">Cuadra</span>'}</span></button>`).join('')}
     </main>`;
   };
   function abrirGalera(d) {
@@ -2347,6 +2376,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       <div class="two">${fld('muertos', 'Muertos en galera')}${fld('conteo', 'Conteo físico al cierre')}</div>
       <div class="two">${fld('cargadas', 'Cargadas a la camioneta')}${fld('regresaron', 'Regresaron')}</div>
       ${fld('motivo', 'Motivo de la diferencia', 'area')}
+      ${tmp.alertas || tmp.dif || tmp.M < 0 ? `<button type="button" class="btn ${o.revisada ? 'ghost' : 'soft'} full" data-act="revisarUno">${o.revisada ? '↺ Volver a avisarme de este día' : '✓ Ya lo revisé, no me avises más'}</button>` : ''}
       <div class="acts"><button class="btn dark" data-act="guardarGalera">Guardar</button></div></div></div>`;
     $sheet.hidden = false; document.body.style.overflow = 'hidden';
     if (arguments[0]) $sheet.querySelector('.scrim').classList.add('entra');
@@ -2375,7 +2405,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       <div id="clist">${clientesLista(cs)}</div></main>
       <label class="busca"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="cq" placeholder="Buscar nombre, comunidad o teléfono" value="${esc(ui.buscar)}" aria-label="Buscar cliente" autocomplete="off" enterkeyhint="search">${ui.buscar ? '<button class="x" data-act="limpiarBusca" aria-label="Borrar búsqueda">✕</button>' : ''}</label>`;
   };
-  const clientesLista = (cs) => cs.length ? cs.slice(0, 150).map((c) => `<button class="it${c.alertas ? ' alerta' : ''}" data-cliente="${c.id}"><span class="tx"><b>${esc(c.nombre)}</b><span>${esc(c.comunidad || 'Sin comunidad')}${c.ruta ? ' · ' + esc(c.ruta) : ''}${N(c.precio) ? ' · ' + $c(c.precio) : ''}</span>${c.alertas ? `<em>${esc(c.alertas)}</em>` : ''}</span><span class="rt">${c.saldo ? `<b class="${c.saldo > 0 ? 'neg' : 'pos'}">${$$(c.saldo)}</b>` : ''}${c.ventasMes ? `<span class="muted">${$$(c.ventasMes)} este mes</span>` : ''}</span></button>`).join('') : '<div class="empty">No hay clientes con ese filtro.</div>';
+  const clientesLista = (cs) => cs.length ? cs.slice(0, 150).map((c) => `<button class="it${c.alertas && !c.silenciada ? ' alerta' : ''}" data-cliente="${c.id}"><span class="tx"><b>${esc(c.nombre)}</b><span>${esc(c.comunidad || 'Sin comunidad')}${c.ruta ? ' · ' + esc(c.ruta) : ''}${N(c.precio) ? ' · ' + $c(c.precio) : ''}</span>${c.alertas ? `<em${c.silenciada ? ' class="rev"' : ''}>${c.silenciada ? '✓ Revisada · ' : ''}${esc(c.alertas)}</em>` : ''}</span><span class="rt">${c.saldo ? `<b class="${c.saldo > 0 ? 'neg' : 'pos'}">${$$(c.saldo)}</b>` : ''}${c.ventasMes ? `<span class="muted">${$$(c.ventasMes)} este mes</span>` : ''}</span></button>`).join('') : '<div class="empty">No hay clientes con ese filtro.</div>';
 
   H.cliente = () => {
     const c = V.clientes.find((x) => x.id === ui.clienteId); if (!c) { ui.sub = 'clientes'; return H.clientes(); }
@@ -2393,7 +2423,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       <div class="row"><button class="btn yel" data-nuevo="ventas" data-cli="${esc(c.nombre)}">+ Venta</button><button class="btn soft" data-nuevo="pedidos" data-cli="${esc(c.nombre)}">+ Pedido</button><button class="btn soft" data-nuevo="abonos" data-cli="${esc(c.nombre)}">+ Abono</button></div>
       <div style="display:flex;justify-content:center">${mesNav()}</div>
       <div class="h2">Compras de ${esc(nombreMes().split(' ')[0])} · ${$$(c.ventasMes)}</div>
-      ${vs.length ? vs.slice().reverse().map((v) => `<button class="it${v.alertas ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${fl(v.fecha)}</b><span>${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}${v.pago ? ' · ' + v.pago : ''}</span></span><span class="rt"><b>${$$(v.total)}</b></span></button>`).join('') : '<div class="empty">Sin compras este mes.</div>'}
+      ${vs.length ? vs.slice().reverse().map((v) => `<button class="it${v.alertas && !v.silenciada ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${fl(v.fecha)}</b><span>${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}${v.pago ? ' · ' + v.pago : ''}</span></span><span class="rt"><b>${$$(v.total)}</b></span></button>`).join('') : '<div class="empty">Sin compras este mes.</div>'}
       ${ab.length ? `<div class="h2">Abonos</div>` + ab.map((a) => `<button class="it" data-edit="abonos:${a.id}"><span class="tx"><b>${fl(a.fecha)}</b><span>${esc(a.metodo || '')}</span></span><span class="rt"><b>${$$(a.importe)}</b></span></button>`).join('') : ''}
     </main>`;
   };
@@ -2429,7 +2459,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
         <div class="kv"><span>Pedidos entregados</span><b>${c.pedEntregados} de ${c.pedTotal}</b></div></div>
       ${g ? `<button class="card" style="border:0;text-align:left;color:inherit" data-galera="${d}"><h2>Galera ›</h2>${galeraPrev(g)}</button>` : ''}
       <div class="h2">Detalle de entregas</div>
-      ${c.ventasDia.length ? c.ventasDia.map((v) => `<button class="it${v.alertas ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${esc(v.cliente)}</b><span>${esc(v.comunidad)} · ${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}</span>${v.alertas ? `<em>${esc(v.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(v.total)}</b>${v.debe ? `<span class="tag red">Debe ${$$(v.debe)}</span>` : ''}</span></button>`).join('') : '<div class="empty">Sin ventas este día.</div>'}
+      ${c.ventasDia.length ? c.ventasDia.map((v) => `<button class="it${v.alertas && !v.silenciada ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${esc(v.cliente)}</b><span>${esc(v.comunidad)} · ${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}</span>${v.alertas ? `<em${v.silenciada ? ' class="rev"' : ''}>${v.silenciada ? '✓ Revisada · ' : ''}${esc(v.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(v.total)}</b>${v.debe ? `<span class="tag red">Debe ${$$(v.debe)}</span>` : ''}</span></button>`).join('') : '<div class="empty">Sin ventas este día.</div>'}
       <div class="row"><button class="btn dark" data-act="repDia" data-f="${d}">Reporte PDF</button>${c.ventas ? `<button class="btn ghost" data-act="compartirCorte">Compartir texto</button>` : ''}</div>
       </main>`;
   };
@@ -2871,7 +2901,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   const CARGADOR_DESDE = '2026-12-12'; // lo de antes ya está capturado en la oficina
   function hojasNuevas() {
     const imp = (S && S.datos && S.datos.importados) || {};
-    return NUBE.cargador().filter((x) => x.fecha >= CARGADOR_DESDE && x.ventas > 0 && imp['cargador:' + x.fecha] !== x.cambio && !PDFS.lista.some((P) => P.nube && P.nube.clave === 'cargador:' + x.fecha && P.nube.cambio === x.cambio));
+    return NUBE.cargador().filter((x) => x.fecha >= CARGADOR_DESDE && x.ventas > 0 && x.enviada > 0 && imp['cargador:' + x.fecha] !== x.cambio && !PDFS.lista.some((P) => P.nube && P.nube.clave === 'cargador:' + x.fecha && P.nube.cambio === x.cambio));
   }
   function lectDeHoja(x) {
     const filas = (x.hoja.filas || []).filter((r) => (r.cliente || '').trim() || +r.piezas > 0 || +r.repuestos > 0).map((r, i) => {
@@ -2914,7 +2944,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     const cuando = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'hace un momento' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : s < 86400 ? 'hace ' + Math.round(s / 3600) + ' h' : new Date(t).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }); };
     return `<div class="card"><h2>Apps conectadas</h2>
       <div class="kv"><span>📦 Cargador${u && u.cargador ? ' · ' + esc(u.cargador) : ''}</span><b>${u ? 'Última hoja ' + cuando(u.subido) : 'Todavía no se conecta'}</b></div>
-      ${u ? `<p class="muted" style="margin:0">Hoja del ${esc(fl(u.fecha))}: ${u.ventas} ventas · ${$$(u.total)}${u.correo ? ' · subida con ' + esc(u.correo) : ''}</p>` : ''}
+      ${u ? `<p class="muted" style="margin:0">Hoja del ${esc(fl(u.fecha))}: ${u.ventas} ventas · ${$$(u.total)} · ${u.enviada ? '✓ enviada' : 'todavía capturando (no la ha enviado)'}${u.correo ? ' · subida con ' + esc(u.correo) : ''}</p>` : ''}
       <div class="kv"><span>🚚 Chofer</span><b>Todavía no está conectado</b></div></div>`;
   }
 
@@ -3076,6 +3106,9 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (a === 'aplicarPdf') return aplicarPdfs();
     if (a === 'traerCargador') return traerCargador();
     if (a === 'borrarDia') return borrarDia();
+    if (a === 'revisarUno') return revisarUno();
+    if (a === 'revisarTodo') { const Dx = D(); Dx.config = Dx.config || {}; const antes = Dx.config.alertasHasta; Dx.config.alertasHasta = hoyISO(); guardar(); render(); return toast('Listo: lo de antes de hoy ya no te avisa', 'Deshacer', () => { if (antes) Dx.config.alertasHasta = antes; else delete Dx.config.alertasHasta; guardar(); render(); }); }
+    if (a === 'mostrarAlertas') { delete D().config.alertasHasta; guardar(); render(); return; }
     if (a === 'compartirRuta') return compartirTexto(textoRuta(), 'Ruta ' + fc(ui.fechas.ruta));
     if (a === 'compartirCorte') return compartirTexto(textoCorte(), 'Corte ' + fc(ui.fechas.corte));
   });
