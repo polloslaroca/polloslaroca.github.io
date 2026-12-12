@@ -1,6 +1,7 @@
 # Pollos La Roca · Apps de trabajo
 
 - **Chofer** → https://polloslaroca.github.io/chofer/ (control operativo del día)
+- **Oficina** → https://polloslaroca.github.io/oficina/ (control del mes: lo que hacía el Excel)
 - **Cargador** → https://polloslaroca.github.io/cargador/ (ventas en ruta y PDF de la hoja)
 
 Las dos apps se instalan en el celular, funcionan sin señal y guardan los datos solo en el teléfono de cada quien.
