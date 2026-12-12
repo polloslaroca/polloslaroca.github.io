@@ -1847,7 +1847,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.8.3';
+  const VERSION = '1.9.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2437,6 +2437,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   H.mas = () => {
     const op = (ir, t, s) => `<button class="it" data-ir="${ir}"><span class="tx"><b>${t}</b><span>${s}</span></span><span aria-hidden="true">›</span></button>`;
     return `<div class="ptitle"><h1>Más</h1><p>Registros desde el ${D().inicio.fecha ? fc(D().inicio.fecha) + ' de ' + D().inicio.fecha.slice(0, 4) : '—'}</p></div><main>
+      ${op('nube', (NUBE.estado().conectado ? '✓ ' : '') + 'Cuenta y nube', NUBE.estado().conectado ? 'Conectado como ' + esc(NUBE.estado().correo) + ' · apps conectadas' : 'Entra para guardar tus datos en la nube')}
       ${op('notas', 'Pendientes y notas', notasAbiertas().length + ' por hacer')}
       ${op('pdf', 'Cargar PDFs', 'Ventas del cargador y control del chofer')}
       ${op('reportes', 'Reportes en PDF', 'Diario, semanal y mensual, para mandar o guardar')}
@@ -2449,9 +2450,9 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       ${op('catalogos', 'Catálogos', 'Opciones de las listas')}
       ${op('ajustes', 'Apariencia', 'Modo oscuro, color y tamaño de letra')}
       <div class="h2">Datos</div>
-      ${op('nube', 'Cuenta y nube', NUBE.estado().conectado ? 'Conectado como ' + esc(NUBE.estado().correo) : 'Entra para guardar tus datos en la nube')}
+      ${op('borrarDia', 'Borrar datos de un día', 'Si algo se cargó mal: ventas, gastos, galera… de una fecha')}
       ${op('respaldo', 'Respaldo y Excel', 'Respaldo completo, Excel de cualquier mes o cargar uno')}
-      <p class="ver">Oficina · Pollos La Roca · versión ${VERSION}<br>Los datos se guardan solo en este teléfono.</p></main>`;
+      <p class="ver">Oficina · Pollos La Roca · versión ${VERSION}<br>${NUBE.estado().conectado ? 'Tus datos se guardan en este teléfono y en la nube.' : 'Los datos se guardan solo en este teléfono.'}</p></main>`;
   };
 
   H.resumen = () => {
@@ -2826,6 +2827,45 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     toast(`Listo: ${tot.ventas} ventas, ${tot.gastos} gastos${tot.lote ? ', ' + tot.lote + ' lote' + (tot.lote > 1 ? 's' : '') : ''}${tot.clientes ? ', ' + tot.clientes + ' clientes nuevos' : ''}`);
   }
 
+  /* ---------- borrar lo de un día ---------- */
+  const CATS_DIA = [['ventas', 'Ventas'], ['gastos', 'Gastos'], ['lotes', 'Llegadas de pollo (lotes)'], ['galera', 'Conteo de galera'], ['pedidos', 'Pedidos'], ['abonos', 'Abonos'], ['incidencias', 'Incidencias']];
+  function delDia(f) {
+    const Dx = D(); const c = {};
+    CATS_DIA.forEach(([k]) => { c[k] = k === 'galera' ? (Dx.galera && Dx.galera[f] ? 1 : 0) : (Dx[k] || []).filter((x) => x.fecha === f).length; });
+    return c;
+  }
+  H.borrarDia = () => {
+    const f = ui.fechas.borrar || hoyISO(); const c = delDia(f);
+    ui.borrarSel = ui.borrarSel || {};
+    const hay = CATS_DIA.filter(([k]) => c[k]);
+    const sel = hay.filter(([k]) => ui.borrarSel[k] === true);
+    const v = R.ventas.filter((x) => x.fecha === f), tv = v.reduce((s, x) => s + (x.total || 0), 0);
+    return subHeader('Datos', 'Borrar datos de un día') + `<main>
+      <div class="note">Sirve cuando algo se cargó mal o doble (un PDF, una hoja del cargador, un lote de prueba). Después puedes volver a cargarlo bien: si era una hoja del cargador, te vuelve a aparecer en Inicio.</div>
+      <div class="card"><h2>¿Qué día?</h2><input class="in" type="date" data-bdia value="${f}" max="${hoyISO()}"><span class="muted">${cap(fl(f))}</span></div>
+      <div class="card"><h2>¿Qué borro?</h2>
+      ${hay.length ? hay.map(([k, t]) => `<label class="chkl"><input type="checkbox" data-bcat="${k}" ${ui.borrarSel[k] === true ? 'checked' : ''}> ${t} <b style="margin-left:auto">${k === 'galera' ? 'sí hay' : c[k]}${k === 'ventas' && tv ? ' · ' + $$(tv) : ''}</b></label>`).join('') : '<p class="muted" style="margin:0">Ese día no tiene nada capturado.</p>'}
+      </div>
+      ${sel.length ? `<button class="btn redl full" data-act="borrarDia" style="height:58px">${ui.confBorrarDia ? 'Toca otra vez para confirmar' : 'Borrar lo marcado del ' + esc(fl(f))}</button>
+      <p class="muted" style="margin:0;text-align:center">No se puede deshacer. Si tienes dudas, descarga antes un respaldo en Respaldo y Excel.</p>` : ''}
+      </main>`;
+  };
+  function borrarDia() {
+    const f = ui.fechas.borrar || hoyISO(); const Dx = D(); const c = delDia(f);
+    const ks = CATS_DIA.map(([k]) => k).filter((k) => c[k] && ui.borrarSel[k] === true);
+    if (!ks.length) return;
+    if (!ui.confBorrarDia) { ui.confBorrarDia = true; render(); setTimeout(() => { if (ui.confBorrarDia) { ui.confBorrarDia = false; if (ui.sub === 'borrarDia') render(); } }, 5000); return; }
+    ui.confBorrarDia = false; let n = 0;
+    ks.forEach((k) => { if (k === 'galera') { delete Dx.galera[f]; n++; } else { const a = Dx[k].length; Dx[k] = Dx[k].filter((x) => x.fecha !== f); n += a - Dx[k].length; } });
+    if (Dx.importados) { if (ks.includes('ventas')) delete Dx.importados['cargador:' + f]; if (ks.includes('gastos') || ks.includes('galera')) delete Dx.importados['chofer:' + f]; }
+    guardar(); render(); toast(`Listo: se borraron ${n} registro${n === 1 ? '' : 's'} del ${fl(f)}`);
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.matches('[data-bdia]')) { ui.fechas.borrar = t.value || hoyISO(); ui.borrarSel = {}; ui.confBorrarDia = false; render(); }
+    else if (t.matches('[data-bcat]')) { ui.borrarSel = ui.borrarSel || {}; ui.borrarSel[t.dataset.bcat] = t.checked; ui.confBorrarDia = false; const y = scrollY; render(); scrollTo(0, y); }
+  });
+
   /* ---------- hojas que llegan solas del cargador (nube) ---------- */
   const numx = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
   const CARGADOR_DESDE = '2026-12-12'; // lo de antes ya está capturado en la oficina
@@ -3035,6 +3075,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (a === 'quitarPdf') { PDFS.lista.splice(+d.i, 1); render(); return; }
     if (a === 'aplicarPdf') return aplicarPdfs();
     if (a === 'traerCargador') return traerCargador();
+    if (a === 'borrarDia') return borrarDia();
     if (a === 'compartirRuta') return compartirTexto(textoRuta(), 'Ruta ' + fc(ui.fechas.ruta));
     if (a === 'compartirCorte') return compartirTexto(textoCorte(), 'Corte ' + fc(ui.fechas.corte));
   });
