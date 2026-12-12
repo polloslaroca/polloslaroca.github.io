@@ -229,6 +229,11 @@ main,.card,.prev{min-width:0}
 select.in{max-width:100%;text-overflow:ellipsis}
 html,body{overflow-x:hidden}
 
+.card.sug{background:var(--yellow-soft);gap:4px}
+.card.sug .k{font-size:12px;font-weight:800;color:var(--yellow-ink);letter-spacing:.6px;text-transform:uppercase}
+.card.sug .big{font-size:26px;font-weight:900;line-height:1.15}
+.card.sug .big small{font-size:15px;font-weight:700;color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -933,7 +938,7 @@ const PDFI = (() => {
       P.filas = lect.filas.map((f) => {
         const b = buscarCliente(D.clientes, f.cliente, f.localidad);
         const fila = { ...f, match: b.cliente, sugeridos: b.sugeridos, crear: !b.cliente, usar: true };
-        fila.pagoAdivinado = pagoDeNota(f.nota, f.total);
+        fila.pagoAdivinado = {}; // todos pagan de contado; si alguien quedó a deber se cambia a mano
         return fila;
       });
     }
@@ -1006,9 +1011,112 @@ const PDFI = (() => {
 })();
 if (typeof module !== 'undefined') module.exports = PDFI;
 
+/* ===== Análisis: pedido sugerido al proveedor y datos de clientes (estadística, sin IA) ===== */
+const ANA = (() => {
+  const { N, addDays, weekday, diffDays, esLimpio } = ENG;
+  const DIAC = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+
+  /* --- cuánto vende cada día de la semana (aves que salen: vendidas + reposiciones) --- */
+  function demandaHistorica(R, hoy, semanas) {
+    const desde = addDays(hoy, -7 * semanas);
+    const porDia = {};
+    R.ventas.forEach((v) => { if (v.fecha && v.fecha >= desde && v.fecha < hoy) porDia[v.fecha] = (porDia[v.fecha] || 0) + v.salen; });
+    const dias = Object.keys(porDia);
+    const porSemana = [[], [], [], [], [], [], []];
+    dias.forEach((d) => porSemana[weekday(d) - 1].push(porDia[d]));
+    const prom = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+    const general = prom(dias.map((d) => porDia[d]));
+    return { porSemana: porSemana.map(prom), muestras: porSemana.map((a) => a.length), general, diasConVenta: dias.length };
+  }
+
+  /* --- mortandad: muertos en galera y al recibir, contra aves que entraron (últimos 30 días) --- */
+  function mortandad(D, R, hoy) {
+    const desde = addDays(hoy, -30);
+    const ls = R.lotes.filter((l) => l.fecha >= desde && l.fecha <= hoy);
+    const entradas = ls.reduce((s, l) => s + l.avesRec, 0);
+    const muertos = ls.reduce((s, l) => s + N(l.muertos), 0) + R.galera.filter((g) => g.fecha >= desde && g.fecha <= hoy).reduce((s, g) => s + g.muertos, 0);
+    return entradas > 50 ? Math.min(0.15, muertos / entradas) : 0.01;
+  }
+
+  function sugerencia(D, R, hoy) {
+    const cfg = Object.assign({ diasEntre: 3, anticipacion: 1, colchon: 0.1, semanas: 8 }, D.config || {});
+    const H = demandaHistorica(R, hoy, cfg.semanas);
+    const mort = mortandad(D, R, hoy);
+    const llegada = addDays(hoy, Math.max(1, N(cfg.anticipacion)));
+    const siguiente = addDays(llegada, Math.max(1, N(cfg.diasEntre)));
+    // pedidos ya anotados (pollo vivo) y reposiciones que hay que llevar
+    const pedidoDia = (d) => R.pedidos.filter((p) => p.fecha === d && p.estado !== 'Cancelado' && !esLimpio(p.producto)).reduce((s, p) => s + N(p.cantidad) + N(p.repoLlevar), 0);
+    const estimado = (d) => { const w = H.porSemana[weekday(d) - 1]; return w !== null ? w : H.general || 0; };
+    const yaVendido = (d) => R.ventas.filter((v) => v.fecha === d).reduce((s, v) => s + v.salen, 0);
+    const dia = (d) => { const p = pedidoDia(d), e = estimado(d); return { fecha: d, pedidos: p, estimado: e, usa: Math.max(p, e) }; };
+    // inventario: último cierre conocido y lo que se va a vender antes de que llegue el camión
+    const conDatos = R.galera.filter((g) => g.fecha <= hoy && (g.salieron > 0 || g.conteo !== null || g.llegadas > 0));
+    const ult = conDatos.length ? conDatos[conDatos.length - 1] : R.galera.filter((g) => g.fecha <= hoy).pop();
+    const invBase = ult ? Math.max(0, ult.M) : 0;
+    const antes = [];
+    for (let d = ult ? addDays(ult.fecha, 1) : hoy; d < llegada; d = addDays(d, 1)) { const x = dia(d); if (yaVendido(d)) { x.usa = 0; x.capturado = true; } antes.push(x); }
+    const consumoAntes = antes.reduce((s, x) => s + x.usa, 0);
+    const invAlLlegar = Math.max(0, Math.round((invBase - consumoAntes) * (1 - mort)));
+    const cubrir = []; for (let d = llegada; d < siguiente; d = addDays(d, 1)) cubrir.push(dia(d));
+    const necesita = cubrir.reduce((s, x) => s + x.usa, 0);
+    const conMerma = necesita * (1 + mort);
+    const conColchon = conMerma * (1 + N(cfg.colchon));
+    const pedir = Math.max(0, Math.ceil(conColchon - invAlLlegar));
+    const porReja = N((R.lotes.filter((l) => N(l.porCaja) > 0).pop() || {}).porCaja) || 6;
+    const rejas = Math.ceil(pedir / porReja);
+    const confianza = H.diasConVenta >= 20 ? 'buena' : H.diasConVenta >= 8 ? 'regular' : 'baja';
+    return { cfg, hoy, llegada, siguiente, ult, invBase, antes, consumoAntes, invAlLlegar, cubrir, necesita, mort, conColchon, pedir, porReja, rejas, aves: rejas * porReja, H, confianza };
+  }
+
+  /* --- datos de clientes --- */
+  function clientes(R, ym, hoy) {
+    const V = R.mes(ym); const antYm = ENG.ymMas(ym, -1); const VA = R.mes(antYm);
+    const enMes = (f, m) => f && f.slice(0, 7) === m;
+    // 1. dejaron de comprar: compran seguido y ya se tardaron
+    const perdidos = [];
+    R.clientes.forEach((c) => {
+      const fechas = [...new Set(c.ventasTodas.map((v) => v.fecha).filter((f) => f && f <= hoy))].sort();
+      if (fechas.length >= 3) {
+        const gaps = fechas.slice(1).map((f, i) => diffDays(fechas[i], f));
+        const cada = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)]; // mediana
+        const sin = diffDays(fechas[fechas.length - 1], hoy);
+        if (sin > Math.max(cada * 2, cada + 4)) perdidos.push({ nombre: c.nombre, comunidad: c.comunidad, telefono: c.telefono, cada, sin, ultima: fechas[fechas.length - 1], veces: fechas.length });
+      } else if (!fechas.length && N(c.ventaAnt) > 0 && R.primeraVenta && diffDays(R.primeraVenta, hoy) > 10) {
+        perdidos.push({ nombre: c.nombre, comunidad: c.comunidad, telefono: c.telefono, cada: null, sin: diffDays(R.primeraVenta, hoy), ultima: null, veces: 0, antes: N(c.ventaAnt) });
+      }
+    });
+    const sc = (x) => (x.cada ? x.sin / x.cada : 1.5 + Math.min(1, (x.antes || 0) / 40000)); perdidos.sort((a, b) => sc(b) - sc(a));
+    // 2. los que más compran y más dejan (mes elegido)
+    const porCli = {};
+    V.ventas.forEach((v) => { const o = (porCli[v.cliente] = porCli[v.cliente] || { nombre: v.cliente, comunidad: v.comunidad, ventas: 0, pollos: 0, margen: 0, repos: 0, veces: 0, precioSum: 0, piezas: 0 });
+      o.ventas += v.total; o.pollos += N(v.piezas); o.margen += v.margen; o.repos += N(v.repo); o.veces++; if (!esLimpio(v.producto)) { o.precioSum += v.precio * N(v.piezas); o.piezas += N(v.piezas); } });
+    const antCli = {}; VA.ventas.forEach((v) => (antCli[v.cliente] = (antCli[v.cliente] || 0) + v.total));
+    const lista = Object.values(porCli).map((o) => ({ ...o, precioProm: o.piezas ? o.precioSum / o.piezas : null, margenAve: o.pollos ? o.margen / o.pollos : null, mesPasado: antCli[o.nombre] || 0, pctRepo: o.pollos ? o.repos / o.pollos : 0 }));
+    const top = lista.slice().sort((a, b) => b.ventas - a.ventas);
+    const margen = lista.filter((o) => o.pollos >= 5).sort((a, b) => b.margenAve - a.margenAve);
+    const repos = lista.filter((o) => o.repos > 0).sort((a, b) => b.pctRepo - a.pctRepo || b.repos - a.repos);
+    // 3. por comunidad y por ruta
+    const agrupar = (key) => {
+      const m = {};
+      V.ventas.forEach((v) => { const c = R.cli[v.cliente]; const k = (key === 'ruta' ? c && c.ruta : v.comunidad) || 'Sin ' + key; const o = (m[k] = m[k] || { nombre: k, ventas: 0, pollos: 0, clientes: new Set(), mesPasado: 0 }); o.ventas += v.total; o.pollos += N(v.piezas); o.clientes.add(v.cliente); });
+      VA.ventas.forEach((v) => { const c = R.cli[v.cliente]; const k = (key === 'ruta' ? c && c.ruta : v.comunidad) || 'Sin ' + key; const o = (m[k] = m[k] || { nombre: k, ventas: 0, pollos: 0, clientes: new Set(), mesPasado: 0 }); o.mesPasado += v.total; });
+      return Object.values(m).map((o) => ({ ...o, clientes: o.clientes.size })).sort((a, b) => b.ventas - a.ventas);
+    };
+    const totMes = V.kpis.ventas, totAnt = VA.kpis.ventas;
+    // compara con los mismos días del mes pasado si el mes va a la mitad
+    const diaHoy = hoy.slice(0, 7) === ym ? +hoy.slice(8) : 31;
+    const antMismosDias = VA.ventas.filter((v) => +v.fecha.slice(8) <= diaHoy).reduce((s, v) => s + v.total, 0);
+    const nuevos = R.clientes.filter((c) => { const f = c.ventasTodas.map((v) => v.fecha).filter(Boolean).sort()[0]; return f && enMes(f, ym) && !(N(c.ventaAnt) > 0); }).map((c) => c.nombre);
+    return { ym, perdidos, top, margen, repos, comunidades: agrupar('comunidad'), rutas: agrupar('ruta'), totMes, totAnt, antMismosDias, diaHoy, nuevos, activos: lista.length };
+  }
+
+  return { sugerencia, clientes, DIAC };
+})();
+if (typeof module !== 'undefined') module.exports = ANA;
+
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -1065,7 +1173,7 @@ if (typeof module !== 'undefined') module.exports = PDFI;
     let n = Date.now();
     ['clientes', 'ventas', 'lotes', 'pedidos', 'incidencias', 'gastos', 'abonos'].forEach((k) => (Dx[k] = Dx[k] || []).forEach((x) => { if (!x.id) x.id = 'i' + (n++).toString(36); }));
     Dx.galera = Dx.galera || {}; Dx.ef = Dx.ef || { activos: [], meses: {} }; Dx.ef.meses = Dx.ef.meses || {}; Dx.cat = Dx.cat || JSON.parse(JSON.stringify(XL.CAT_DEF));
-    Dx.precios = Dx.precios || []; Dx.inicio = Dx.inicio || {};
+    Dx.precios = Dx.precios || []; Dx.inicio = Dx.inicio || {}; Dx.config = Dx.config || {};
   }
   const nuevoId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const cat = (k) => (D().cat && D().cat[k]) || XL.CAT_DEF[k] || [];
@@ -1114,7 +1222,7 @@ if (typeof module !== 'undefined') module.exports = PDFI;
         { k: 'repo', l: 'Reposición (aves)', t: 'num', half: 1 },
         { k: 'precioEsp', l: 'Precio especial', t: 'money', half: 1, hint: (o) => 'Vacío = ' + $c(precioDe(o)) },
         { k: 'motivo', l: 'Motivo de la reposición', t: 'seg', o: () => cat('Motivo reposición'), show: (o) => N(o.repo) > 0 },
-        { k: 'pago', l: 'Forma de pago', t: 'seg', o: () => cat('Forma de pago') },
+        { k: 'pago', l: 'Forma de pago', t: 'seg', o: () => cat('Forma de pago'), show: (o) => (FS && FS.verPago) || o.pago === 'Crédito' || o.pago === 'Parcial', hint: () => 'Normalmente todo es de contado.' },
         { k: 'pagoParcial', l: '¿Cuánto pagó?', t: 'money', show: (o) => o.pago === 'Parcial' },
         { k: 'obs', l: 'Observaciones', t: 'area' },
       ],
@@ -1246,6 +1354,7 @@ if (typeof module !== 'undefined') module.exports = PDFI;
       <div class="hd"><h2 id="fh">${FS.id ? 'Editar ' : col.fem ? 'Nueva ' : 'Nuevo '}${esc(col.uno)}</h2><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></div>
       ${FD.ayuda ? `<div class="note">${esc(FD.ayuda)}</div>` : ''}
       ${body}
+      ${FS.tipo === 'ventas' && !FS.verPago && o.pago !== 'Crédito' && o.pago !== 'Parcial' ? '<button type="button" class="btn sm soft" data-act="verPago" style="align-self:flex-start">Quedó a deber algo</button>' : ''}
       ${FD.prev ? `<div class="prev" id="prev">${FD.prev(o)}</div>` : ''}
       <div class="err neg" id="ferr" style="font-weight:800;font-size:14.5px"></div>
       <div class="acts">${FS.id ? `<button class="btn ${FS.borrar ? 'red' : 'redl'}" data-act="borrar">${FS.borrar ? 'Toca para confirmar' : 'Borrar'}</button>` : ''}<button class="btn dark" data-act="guardar">Guardar</button></div>
@@ -1374,6 +1483,7 @@ if (typeof module !== 'undefined') module.exports = PDFI;
       <main>
       <div id="instalar"></div>
       <button class="btn dark full" data-ir="pdf" style="height:60px">📄 Cargar PDFs del cargador y del chofer</button>
+      ${tarjetaSugerencia()}
       <div class="grid2">
         <button class="btn yel" data-nuevo="ventas">+ Venta</button><button class="btn soft" data-nuevo="pedidos">+ Pedido</button>
         <button class="btn soft" data-nuevo="lotes">+ Llegó pollo</button><button class="btn soft" data-nuevo="gastos">+ Gasto</button>
@@ -1487,7 +1597,7 @@ if (typeof module !== 'undefined') module.exports = PDFI;
   H.clientes = () => {
     const fr = ui.filtros.clientes || ''; const cs = clientesFiltrados();
     const chip = (v, l) => `<button class="chip" data-fil="clientes:${esc(v)}" aria-pressed="${fr === v}">${esc(l)}</button>`;
-    return subHeader(V.clientes.length + ' registrados', 'Clientes') + `<main>
+    return subHeader(V.clientes.length + ' registrados', 'Clientes', '<button class="btn sm soft" style="flex:none" data-ir="datosCli">Datos</button>') + `<main>
       <input class="search" id="cq" placeholder="Buscar nombre, comunidad o teléfono" value="${esc(ui.buscar)}" aria-label="Buscar cliente">
       <div class="chips">${chip('', 'Todos')}${chip('saldo', 'Deben')}${chip('mes', 'Compraron este mes')}${cat('Ruta').map((r) => chip(r, r)).join('')}${chip('alertas', 'Con alertas')}</div>
       ${fr === 'saldo' ? `<div class="card"><div class="kv"><span>Por cobrar</span><b>${$$(V.kpis.porCobrar)}</b></div></div>` : ''}
@@ -1556,6 +1666,8 @@ if (typeof module !== 'undefined') module.exports = PDFI;
     const op = (ir, t, s) => `<button class="it" data-ir="${ir}"><span class="tx"><b>${t}</b><span>${s}</span></span><span aria-hidden="true">›</span></button>`;
     return `<div class="ptitle"><h1>Más</h1><p>Registros desde el ${D().inicio.fecha ? fc(D().inicio.fecha) + ' de ' + D().inicio.fecha.slice(0, 4) : '—'}</p></div><main>
       ${op('pdf', 'Cargar PDFs', 'Ventas del cargador y control del chofer')}
+      ${op('sugerencia', 'Pedido sugerido al proveedor', 'Cuánto pollo pedir para la siguiente carga')}
+      ${op('datosCli', 'Datos de clientes', 'Quién dejó de comprar, quién compra más y más')}
       ${op('resumen', 'Resumen del mes', 'Día por día y por semana')}
       ${op('clientes', 'Clientes', V.clientes.length + ' registrados · por cobrar ' + $$(V.kpis.porCobrar))}
       ${op('ef', 'Estados financieros', 'Captura para el contador: inventario, merma, deudas y activo fijo')}
@@ -1636,6 +1748,65 @@ if (typeof module !== 'undefined') module.exports = PDFI;
   };
   H.catalogos = () => subHeader('Opciones de las listas', 'Catálogos') + `<main><div class="note">Una opción por renglón. Se guarda al salir del campo.</div>
     ${Object.keys(D().cat).map((k) => `<div class="fld"><label for="c_${norm(k).replace(/\W/g, '')}">${esc(k)}</label><textarea class="in" id="c_${norm(k).replace(/\W/g, '')}" data-cat="${esc(k)}" rows="${Math.min(8, D().cat[k].length + 1)}">${esc(D().cat[k].join('\n'))}</textarea></div>`).join('')}</main>`;
+
+  function tarjetaSugerencia() {
+    if (!D().inicio.fecha || !R.ventas.length) return '';
+    const s = ANA.sugerencia(D(), R, hoyISO());
+    return `<button class="card sug" data-ir="sugerencia" style="border:0;text-align:left;color:inherit">
+      <span class="k">Pedido sugerido al proveedor</span>
+      <b class="big">${s.pedir ? `${s.rejas} rejas <small>(${s.aves} aves)</small>` : 'Por ahora no hace falta'}</b>
+      ${s.ult && s.ult.fecha < ENG.addDays(hoyISO(), -1) ? `<span class="neg" style="font-size:14px;font-weight:700">Faltan datos desde el ${fc(ENG.addDays(s.ult.fecha, 1))}: puede salir de más</span>` : ''}
+      <span class="muted">Para que lleguen el ${fl(s.llegada)} y alcancen hasta el ${fl(ENG.addDays(s.siguiente, -1))}${s.confianza === 'baja' ? ' · todavía hay pocos días de ventas, tómalo como guía' : ''} ›</span></button>`;
+  }
+  H.sugerencia = () => {
+    const s = ANA.sugerencia(D(), R, hoyISO()); const c = s.cfg;
+    const fila = (x) => `<tr><td>${fl(x.fecha)}</td><td>${x.capturado ? 'capturado' : nn(Math.round(x.estimado))}</td><td>${x.pedidos ? nn(x.pedidos) : ''}</td><td><b>${x.capturado ? '' : nn(Math.round(x.usa))}</b></td></tr>`;
+    return subHeader('Siguiente carga', 'Pedido sugerido') + `<main>
+      <div class="card sug"><span class="k">Pídele al proveedor</span><b class="big">${s.pedir ? `${s.rejas} rejas <small>(${s.aves} aves, ${s.porReja} por reja)</small>` : 'Nada por ahora'}</b>
+        <span class="muted">Para que lleguen el <b>${fl(s.llegada)}</b> y alcancen hasta que llegue el siguiente camión (${fl(s.siguiente)}).</span></div>
+      ${s.ult && s.ult.fecha < ENG.addDays(hoyISO(), -1) ? `<div class="note red">Lo último registrado es del ${fl(s.ult.fecha)}. Carga los PDFs que faltan: mientras, el cálculo supone que del ${fc(ENG.addDays(s.ult.fecha, 1))} a hoy se vendió lo de siempre y no llegó pollo, así que puede salir de más.</div>` : ''}
+      ${s.confianza !== 'buena' ? `<div class="note">Solo hay ${s.H.diasConVenta} día${s.H.diasConVenta === 1 ? '' : 's'} con ventas en las últimas ${c.semanas} semanas. Entre más días captures, más atinado sale el cálculo.</div>` : ''}
+      <div class="card"><h2>Cómo salió</h2>
+        <div class="kv"><span>En galera al último cierre (${s.ult ? fl(s.ult.fecha) : '—'})</span><b>${nn(Math.round(s.invBase))}</b></div>
+        ${s.consumoAntes ? `<div class="kv"><span>− Lo que se va a vender antes de que llegue</span><b>${nn(Math.round(s.consumoAntes))}</b></div>` : ''}
+        <div class="kv"><span>= Quedarían al llegar el camión${s.mort ? ' (menos mortandad)' : ''}</span><b>${nn(s.invAlLlegar)}</b></div>
+        <div class="kv"><span>Se necesitan para ${s.cubrir.length} día${s.cubrir.length > 1 ? 's' : ''}</span><b>${nn(Math.round(s.necesita))}</b></div>
+        <div class="kv"><span>+ Mortandad (${(s.mort * 100).toFixed(1)}%) y colchón (${Math.round(N(c.colchon) * 100)}%)</span><b>${nn(Math.round(s.conColchon))}</b></div>
+        <div class="kv big"><span>A pedir</span><b>${nn(s.pedir)}</b></div>
+        <p class="muted" style="margin:0">Se redondea a rejas completas.</p></div>
+      <div class="h2">Día por día</div>
+      <div class="tbl"><table><thead><tr><th>Día</th><th>Suele salir</th><th>Pedidos</th><th>Se cuenta</th></tr></thead><tbody>
+        ${s.antes.map(fila).join('')}<tr><td colspan="4" style="text-align:left;background:var(--yellow-soft)"><b>Llega el camión</b></td></tr>${s.cubrir.map(fila).join('')}</tbody></table></div>
+      <p class="muted">«Suele salir» es el promedio de aves que salen (vendidas y repuestas) ese día de la semana en las últimas ${c.semanas} semanas. Si hay pedidos anotados por más, se cuentan los pedidos.</p>
+      <div class="card"><h2>Ajustes</h2>
+        <div class="two">${inl('config.diasEntre', 'Cada cuántos días llega el camión', c.diasEntre, 'num')}${inl('config.anticipacion', 'Días de anticipación para pedir', c.anticipacion, 'num')}</div>
+        <div class="two">${inl('config.colchon', 'Colchón extra (0.1 = 10%)', c.colchon, 'num')}${inl('config.semanas', 'Semanas para el promedio', c.semanas, 'num')}</div></div>
+      </main>`;
+  };
+  H.datosCli = () => {
+    const A = ANA.clientes(R, ui.mes, hoyISO());
+    const pct = (a, b) => (b ? (a >= b ? '+' : '−') + Math.abs(Math.round((a / b - 1) * 100)) + '%' : '');
+    const lin = (o, der, sub) => `<button class="it" data-clinom="${esc(o.nombre)}"><span class="tx"><b>${esc(o.nombre)}</b><span>${sub}</span></span><span class="rt">${der}</span></button>`;
+    const tabla = (arr, tit) => arr.length ? `<div class="tbl"><table><thead><tr><th>${tit}</th><th>Ventas</th><th>Pollos</th><th>Clientes</th><th>vs mes pasado</th></tr></thead><tbody>${arr.map((o) => `<tr><td>${esc(o.nombre)}</td><td>${$$(o.ventas)}</td><td>${nn(o.pollos)}</td><td>${o.clientes}</td><td class="${o.mesPasado && o.ventas < o.mesPasado ? 'neg' : ''}">${o.mesPasado ? pct(o.ventas, o.mesPasado) : 'nuevo'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sin ventas este mes.</div>';
+    const mismo = A.diaHoy < 31 && A.antMismosDias;
+    const falta = R.maxVenta && R.maxVenta < ENG.addDays(hoyISO(), -2);
+    return subHeader('Para decidir', 'Datos de clientes') + `<main><div style="display:flex;justify-content:center">${mesNav()}</div>
+      ${falta ? `<div class="note red">Las ventas registradas llegan al ${fl(R.maxVenta)}. Mientras no se carguen los días que faltan, «dejaron de comprar» va a salir exagerado.</div>` : ''}
+      <div class="card"><div class="kv"><span>Ventas de ${esc(nombreMes().split(' ')[0])}</span><b>${$$(A.totMes)}</b></div>
+        ${mismo ? `<div class="kv"><span>Mismos días del mes pasado (al día ${A.diaHoy})</span><b>${$$(A.antMismosDias)} <span class="${A.totMes < A.antMismosDias ? 'neg' : 'pos'}">${pct(A.totMes, A.antMismosDias)}</span></b></div>` : A.totAnt ? `<div class="kv"><span>Mes pasado</span><b>${$$(A.totAnt)} <span class="${A.totMes < A.totAnt ? 'neg' : 'pos'}">${pct(A.totMes, A.totAnt)}</span></b></div>` : ''}
+        <div class="kv"><span>Clientes que compraron</span><b>${A.activos}</b></div>${A.nuevos.length ? `<div class="kv"><span>Clientes nuevos</span><b>${A.nuevos.length}</b></div>` : ''}</div>
+      <div class="h2">Dejaron de comprar (${A.perdidos.length})</div>
+      ${A.perdidos.length ? A.perdidos.slice(0, 15).map((o) => lin(o, `<b class="neg">${o.sin} días</b>`, `${esc(o.comunidad || '')} · ${o.cada ? `compraba cada ${o.cada} días, última ${fc(o.ultima)}` : `el mes pasado compró ${$$(o.antes)}; este mes nada`}`)).join('') + (A.perdidos.length > 15 ? `<p class="muted">Y ${A.perdidos.length - 15} más.</p>` : '') : '<div class="note green">Nadie que compre seguido se ha tardado de más.</div>'}
+      <div class="h2">Los que más compran</div>
+      ${A.top.slice(0, 10).map((o, i) => lin(o, `<b>${$$(o.ventas)}</b>${o.mesPasado ? `<span class="muted ${o.ventas < o.mesPasado ? 'neg' : ''}">${pct(o.ventas, o.mesPasado)}</span>` : ''}`, `${i + 1}° · ${nn(o.pollos)} pollos en ${o.veces} entrega${o.veces > 1 ? 's' : ''}`)).join('') || '<div class="empty">Sin ventas este mes.</div>'}
+      <div class="h2">Los que más dejan por pollo</div>
+      ${A.margen.length ? `<p class="muted" style="margin:0 4px">Ganancia por pollo después del costo. Los de abajo tienen precio especial más bajo.</p>` + A.margen.slice(0, 5).map((o) => lin(o, `<b>${$c(o.margenAve)}</b>`, `${$c(o.precioProm)} por pollo · ${nn(o.pollos)} pollos`)).join('') + (A.margen.length > 5 ? '<div class="h2">Los que menos dejan</div>' + A.margen.slice(-3).reverse().map((o) => lin(o, `<b class="neg">${$c(o.margenAve)}</b>`, `${$c(o.precioProm)} por pollo · ${nn(o.pollos)} pollos`)).join('') : '') : '<div class="empty">Todavía no hay suficientes ventas.</div>'}
+      <div class="h2">Más reposiciones</div>
+      ${A.repos.length ? A.repos.slice(0, 5).map((o) => lin(o, `<b>${o.repos} aves</b>`, `${Math.round(o.pctRepo * 100)}% de lo que compró`)).join('') : '<div class="note green">Ninguna reposición este mes.</div>'}
+      <div class="h2">Por ruta</div>${tabla(A.rutas, 'Ruta')}
+      <div class="h2">Por comunidad</div>${tabla(A.comunidades.slice(0, 15), 'Comunidad')}
+      </main>`;
+  };
 
   H.respaldo = () => subHeader('Tus datos', 'Respaldo y Excel') + `<main>
     <div class="note">Los datos viven solo en este teléfono. Si se borra el navegador o cambias de teléfono, se pierden. Descarga el respaldo seguido y guárdalo en tu OneDrive.</div>
@@ -1768,6 +1939,7 @@ if (typeof module !== 'undefined') module.exports = PDFI;
     if (d.galera) return abrirGalera(d.galera);
     if (d.cliente) { ui.clienteId = d.cliente; ui.sub = 'cliente'; history.pushState({ sub: 'cliente' }, ''); render(); scrollTo(0, 0); return; }
     if (d.fil !== undefined) { const [k, v] = d.fil.split(':'); ui.filtros[k] = v; render(); return; }
+    if (d.clinom) { const c = D().clientes.find((x) => x.nombre === d.clinom); if (c) { ui.clienteId = c.id; ui.sub = 'cliente'; history.pushState({ sub: 'cliente' }, ''); render(); scrollTo(0, 0); } return; }
     if (d.mes !== undefined) { if (d.mes) { ui.mes = d.mes; V = R.mes(ui.mes); render(); } return; }
     if (d.dn) { const k = d.dn; const cur = ui.fechas[k] || (k === 'ruta' || k === 'pedidos' ? ENG.addDays(hoyISO(), 1) : fechaDefecto()); ui.fechas[k] = ENG.addDays(cur, +d.d); render(); return; }
     if (d.seg && FS) {
@@ -1805,6 +1977,7 @@ if (typeof module !== 'undefined') module.exports = PDFI;
       ui.cambioPrecio = null; guardar(); render(); toast('Precios guardados desde el ' + fc(c.desde)); return;
     }
     if (a === 'quitarPrecio') { D().precios = D().precios.filter((x) => x.desde !== d.d); guardar(); render(); return; }
+    if (a === 'verPago') { $sheet.querySelectorAll('[data-k]').forEach(leerCampo); FS.verPago = true; FS.draft.pago = 'Crédito'; pintarForm(); return; }
     if (a === 'quitarPdf') { PDFS.lista.splice(+d.i, 1); render(); return; }
     if (a === 'aplicarPdf') return aplicarPdfs();
     if (a === 'compartirRuta') return compartirTexto(textoRuta(), 'Ruta ' + fc(ui.fechas.ruta));
