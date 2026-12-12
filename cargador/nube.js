@@ -71,7 +71,7 @@ window.NUBEC = (() => {
         const filas = h.filas.filter((r) => (r.cliente || '').trim() || +r.piezas > 0 || +r.repuestos > 0);
         const piezas = filas.reduce((s, r) => s + (Math.floor(+r.piezas) || 0), 0);
         const total = filas.reduce((s, r) => s + (Math.floor(+r.piezas) || 0) * (parseFloat(String(r.unidad).replace(',', '.')) || 0), 0);
-        await FBx.setDoc(ref, { fecha: f, hoja: JSON.stringify(h), cargador: h.cargador || '', chofer: h.chofer || '', ventas: filas.length, piezas, total: Math.round(total * 100) / 100, cambio: h.updatedAt || 0, por: meta.dispositivo, correo: (usuario && usuario.email) || '', actualizado: FBx.serverTimestamp() });
+        await FBx.setDoc(ref, { fecha: f, hoja: JSON.stringify(h), cargador: h.cargador || '', chofer: h.chofer || '', ventas: filas.length, enviada: h.enviadaNube || 0, piezas, total: Math.round(total * 100) / 100, cambio: h.updatedAt || 0, por: meta.dispositivo, correo: (usuario && usuario.email) || '', actualizado: FBx.serverTimestamp() });
         meta.subido[f] = h.updatedAt || 0; guardarMeta();
       }
       poner('aldia');
@@ -106,6 +106,16 @@ window.NUBEC = (() => {
     },
     async salir() { meta.activa = false; guardarMeta(); if (auth) await FBx.signOut(auth); poner('apagado'); },
     programar,
+    // envía ya y espera: true = llegó, false = sin señal (se va sola después)
+    async enviar(f) {
+      if (!dentro()) return false;
+      clearTimeout(timer);
+      const listo = () => { const h = leer('rvr:hoja:' + f, null); return h && meta.subido[f] === (h.updatedAt || 0); };
+      const t0 = Date.now();
+      while (Date.now() - t0 < 15000) { if (!subiendo) { await subirYa(); if (listo()) return true; } await new Promise((r) => setTimeout(r, 400)); if (listo()) return true; }
+      return listo();
+    },
+    subido: (f) => { const h = leer('rvr:hoja:' + f, null); return !!h && meta.subido[f] === (h.updatedAt || 0); },
     estado: () => ({ estado, detalle, rol: rol || meta.rol || '', activa: !!meta.activa, dentro: dentro(), correo: (usuario && usuario.email) || meta.correo || '', pendientes: meta.activa ? pendientes().length : 0 }),
   };
 })();
