@@ -1,6 +1,6 @@
 /* Modo sin conexión de Oficina.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '1.7.1';
+const VERSION = '1.8.0';
 const CACHE = 'oficina-' + VERSION;
 const ASSETS = [
   './',

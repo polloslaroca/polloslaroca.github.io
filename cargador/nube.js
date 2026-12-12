@@ -1,0 +1,104 @@
+/* ===== Conexión del Cargador con la oficina (Firebase) =====
+   Las hojas se siguen guardando primero en este teléfono, igual que siempre.
+   Si el cargador entró con su cuenta, cada hoja se sube sola a la nube cuando hay señal.
+   Nada de esto borra ni cambia lo que hay en el teléfono. */
+window.NUBEC = (() => {
+  const CFG = { apiKey: 'AIzaSyBrHxyoKcPrz645uWgQ5ESjtmiXGyKws1E', authDomain: 'pollos-la-roca.firebaseapp.com', projectId: 'pollos-la-roca', storageBucket: 'pollos-la-roca.firebasestorage.app', messagingSenderId: '582011971201', appId: '1:582011971201:web:f68efc74cd53816b84cf80' };
+  const LS = 'rvr:nube';
+  const leer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+  const meta = leer(LS, {}) || {};
+  if (!meta.dispositivo) meta.dispositivo = 'c' + Math.random().toString(36).slice(2, 10);
+  if (!meta.subido) meta.subido = {};
+  const guardarMeta = () => { try { localStorage.setItem(LS, JSON.stringify(meta)); } catch (e) {} };
+  let FBx = null, app = null, auth = null, db = null, usuario = null, rol = null, alCambiar = () => {};
+  let estado = 'apagado', detalle = '', timer = null, subiendo = false, otraVez = false;
+  const poner = (e, d) => { estado = e; detalle = d || ''; try { alCambiar(); } catch (x) {} };
+
+  let carga = null;
+  function cargarSDK() {
+    if (window.FB) return Promise.resolve();
+    if (carga) return carga;
+    carga = new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'firebase.min.js'; s.onload = ok; s.onerror = () => { carga = null; mal(Object.assign(new Error('Sin internet'), { code: 'unavailable' })); }; document.head.appendChild(s); });
+    return carga;
+  }
+  const conTiempo = (p, ms) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(Object.assign(new Error('timeout'), { code: 'unavailable' })), ms))]);
+  let arrancando = null;
+  function arrancar() {
+    if (app) return Promise.resolve();
+    if (arrancando) return arrancando;
+    arrancando = (async () => {
+      await cargarSDK(); FBx = window.FB;
+      app = FBx.initializeApp(CFG);
+      auth = FBx.getAuth(app);
+      db = FBx.initializeFirestore(app, { localCache: FBx.memoryLocalCache() });
+      FBx.onAuthStateChanged(auth, async (u) => {
+        usuario = u;
+        if (!u) { rol = null; if (meta.activa) { meta.activa = false; guardarMeta(); } poner('apagado'); return; }
+        try {
+          try { const r = await conTiempo(FBx.getDoc(FBx.doc(db, 'roles', u.uid)), 6000); rol = r.exists() ? r.data().rol : null; meta.rol = rol; }
+          catch (e) { if (meta.uid === u.uid && meta.rol) rol = meta.rol; else throw e; }
+          if (rol !== 'cargador' && rol !== 'admin') { meta.activa = false; guardarMeta(); poner('error', 'Esta cuenta no es del cargador.'); await FBx.signOut(auth); return; }
+          if (meta.uid !== u.uid) meta.subido = {}; // otra cuenta: se vuelve a subir todo
+          meta.uid = u.uid; meta.activa = true; meta.correo = u.email; guardarMeta();
+          subirYa();
+        } catch (e) { rol = meta.rol || null; poner(navigator.onLine ? 'error' : 'sinred', mensaje(e)); }
+      });
+    })().catch((e) => { arrancando = null; throw e; });
+    return arrancando;
+  }
+
+  /* --- qué hojas faltan por subir --- */
+  const dias = () => leer('rvr:dias', []) || [];
+  function pendientes() {
+    const p = [];
+    dias().forEach((f) => { const h = leer('rvr:hoja:' + f, null); if (h && Array.isArray(h.filas) && meta.subido[f] !== (h.updatedAt || 0)) p.push({ f, h }); });
+    Object.keys(meta.subido).forEach((f) => { if (!leer('rvr:hoja:' + f, null)) p.push({ f, h: null }); }); // hojas borradas
+    return p;
+  }
+  const dentro = () => !!usuario && (rol === 'cargador' || rol === 'admin');
+  function programar(ms) { if (!dentro()) return; clearTimeout(timer); timer = setTimeout(subirYa, ms === undefined ? 1500 : ms); }
+  async function subirYa() {
+    if (!dentro()) return;
+    if (subiendo) { otraVez = true; return; }
+    const p = pendientes();
+    if (!p.length) { poner(navigator.onLine ? 'aldia' : 'sinred'); return; }
+    subiendo = true; poner(navigator.onLine ? 'subiendo' : 'sinred');
+    try {
+      for (const { f, h } of p) {
+        const ref = FBx.doc(db, 'cargador', f);
+        if (!h) { await FBx.deleteDoc(ref); delete meta.subido[f]; guardarMeta(); continue; }
+        const filas = h.filas.filter((r) => (r.cliente || '').trim() || +r.piezas > 0 || +r.repuestos > 0);
+        const piezas = filas.reduce((s, r) => s + (Math.floor(+r.piezas) || 0), 0);
+        const total = filas.reduce((s, r) => s + (Math.floor(+r.piezas) || 0) * (parseFloat(String(r.unidad).replace(',', '.')) || 0), 0);
+        await FBx.setDoc(ref, { fecha: f, hoja: JSON.stringify(h), cargador: h.cargador || '', chofer: h.chofer || '', ventas: filas.length, piezas, total: Math.round(total * 100) / 100, cambio: h.updatedAt || 0, por: meta.dispositivo, actualizado: FBx.serverTimestamp() });
+        meta.subido[f] = h.updatedAt || 0; guardarMeta();
+      }
+      poner('aldia');
+    } catch (e) { console.error(e); poner(navigator.onLine ? 'error' : 'sinred', mensaje(e)); }
+    finally { subiendo = false; if (otraVez) { otraVez = false; programar(500); } }
+  }
+
+  function mensaje(e) {
+    const c = (e && e.code) || '';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'Correo o contraseña incorrectos.';
+    if (/too-many-requests/.test(c)) return 'Demasiados intentos. Espera unos minutos.';
+    if (/network|unavailable/.test(c)) return 'Sin señal. Se sube cuando vuelva.';
+    if (/permission-denied/.test(c)) return 'Esta cuenta no tiene permiso.';
+    return (e && e.message) || 'Algo falló con la nube.';
+  }
+  window.addEventListener('online', () => { if (meta.activa && !app) arrancar().catch(() => {}); programar(0); });
+  window.addEventListener('offline', () => { if (dentro()) poner('sinred'); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programar(300); });
+
+  return {
+    init(cb) { alCambiar = cb || alCambiar; if (meta.activa) { poner(navigator.onLine ? 'conectando' : 'sinred'); arrancar().catch((e) => poner('sinred', mensaje(e))); } },
+    async entrar(correo, clave) {
+      poner('conectando');
+      try { await arrancar(); await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave); }
+      catch (e) { const m = /network|unavailable/.test((e && e.code) || '') ? 'Para entrar necesitas señal.' : mensaje(e); poner('error', m); throw new Error(m); }
+    },
+    async salir() { meta.activa = false; guardarMeta(); if (auth) await FBx.signOut(auth); poner('apagado'); },
+    programar,
+    estado: () => ({ estado, detalle, activa: !!meta.activa, dentro: dentro(), correo: (usuario && usuario.email) || meta.correo || '', pendientes: meta.activa ? pendientes().length : 0 }),
+  };
+})();
