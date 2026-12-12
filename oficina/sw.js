@@ -1,6 +1,6 @@
 /* Modo sin conexión de Oficina.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const CACHE = 'oficina-' + VERSION;
 const ASSETS = [
   './',
@@ -10,6 +10,7 @@ const ASSETS = [
   './pdf.min.js',
   './pdf.worker.min.js',
   './jspdf.min.js',
+  './firebase.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',
