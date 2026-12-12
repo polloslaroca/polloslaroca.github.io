@@ -388,6 +388,13 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 .tabs .ico{transition:background-color .18s,color .18s}
 [data-estilo="cristal"] :is(.btn,.rb,.back,.x,.step,.opt,.choice button,.tabs button,.sug,.venta,.hist,.chip,.locbtn,.hbtn){transition:transform .2s cubic-bezier(.3,1.25,.5,1),background-color .18s,box-shadow .18s,color .18s}
 [data-estilo="cristal"] .tabs button:active{transform:scale(1.03)}
+.pill.nube{background:rgba(255,255,255,.14);color:#fff;border:0;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.pill.nube.ok{background:rgba(140,212,60,.22)}
+.pill.nube.warn{background:rgba(255,138,31,.25)}
+.nubeform{display:flex;flex-direction:column;gap:10px}
+.nubeerr{color:var(--red);font-weight:800;font-size:14px}
+.muted2{font-size:14px;font-weight:600;color:var(--muted);margin:0;line-height:1.4}
+.note.verde{background:rgba(140,212,60,.2);color:inherit}
 </style>
 <script>
 /* Configuración: modo claro/oscuro, color, tamaño y tipo de letra. Se guarda solo en este teléfono. */
@@ -474,10 +481,11 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <body>
 <div id="app"></div>
 <div id="toastRaiz" aria-live="polite"></div>
+<script src="nube.js"></script>
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.10.0';
+  var VERSION = '2.11.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
@@ -672,8 +680,11 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       return p.join(' · ');
     });
   }
-  function save(){
+  var enviandoNube = false;
+  function save(sinCambio){
+    if(sinCambio !== true && !(sinCambio && sinCambio.type)){ S.cambio = Date.now(); if(!enviandoNube && S.enviadaNube) S.enviadaNube = 0; }
     guardadoOk = lsSet(KEY, JSON.stringify({savedAt:Date.now(), data:S}));
+    if(window.NUBEC && sinCambio !== true && !(sinCambio && sinCambio.type)) NUBEC.programar();
     var p = document.getElementById('pillTxt'); if(p) p.textContent = guardadoOk ? 'Guardado' : 'Sin guardar';
   }
 
@@ -741,12 +752,14 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
   function vHome(){
     var nombre = lsGet(NOMBRE), st = pasos(), done = st.filter(function(s){ return s.ok; }).length, pct = Math.round(done / st.length * 100);
-    var h = '<div class="hero"><div class="top"><span class="brand">Pollos La Roca · Chofer</span><span class="pill"><i></i><span id="pillTxt">' + (guardadoOk ? 'Guardado' : 'Sin guardar') + '</span></span></div>' +
+    var h = '<div class="hero"><div class="top"><span class="brand">Pollos La Roca · Chofer</span><span data-nube>' + chipNube() + '</span><span class="pill"><i></i><span id="pillTxt">' + (guardadoOk ? 'Guardado' : 'Sin guardar') + '</span></span></div>' +
       '<div><h1>¡' + saludo() + ', ' + esc(nombre) + '!</h1><p>' + fechaLarga(S.fecha) + '</p></div>' +
       '<div class="bar"><div class="t"><span>Llevas ' + done + ' de ' + st.length + ' pasos</span><span>' + pct + '%</span></div><div class="track"><div class="fill" style="width:' + pct + '%"></div></div></div></div><main>';
     if(S.corrigiendo) h += '<div class="note">' + ic.info + '<span>Estás corrigiendo la hoja del <b>' + fmtDate(S.fecha) + '</b>. Cuando termines, toca <b>Guardar corrección</b> abajo y regresa tu hoja de hoy.</span></div>';
     else if(S.fecha !== todayISO()) h += '<div class="note red">' + ic.info + '<span>Estos datos son del <b>' + fmtDate(S.fecha) + '</b>. Si ya es otro día, toca <b>Empezar día nuevo</b> abajo.</span></div>';
     h += '<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">' + ic.x + '</button></div>';
+    if(window.NUBEC && NUBEC.estado().activa && S.enviadaNube) h += '<div class="note verde">' + ic.ok + '<span><b>Día enviado a Pollos La Roca</b> a las ' + new Date(S.enviadaNube).toLocaleTimeString('es-MX', {hour:'numeric', minute:'2-digit'}) + '. Si cambias algo, vuelve a enviarlo.</span></div>';
+    else if(window.NUBEC && !NUBEC.estado().activa && !S.corrigiendo) h += '<div class="note">' + ic.info + '<span>Conecta la app con Pollos La Roca para que tu día llegue solo, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>';
     h += '<h2 class="h2">Tu día, paso a paso</h2>';
     st.forEach(function(s,i){
       h += '<button type="button" class="step ' + s.state + '" data-act="go" data-v="' + s.id + '"><span class="n">' + (s.ok ? ic.ok : (i+1)) + '</span><span class="tx"><b>' + s.t + '</b><span>' + esc(s.d) + '</span></span><span class="tag">' + (s.ok ? 'Listo' : s.state === 'now' ? 'Ahora' : 'Falta') + '</span></button>';
@@ -883,8 +896,10 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       (S.acts.every(function(a){ return !a.d; }) ? '<div class="note red">' + ic.info + '<span>No palomeaste ninguna actividad. Si sí las hiciste, <button type="button" data-act="go" data-v="acts" style="border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline">márcalas aquí</button> antes de enviar.</span></div>' : '') +
       (falta.length ? '<div class="note">' + ic.info + '<span>Todavía falta: ' + esc(falta.join(', ')) + '. Puedes enviarlo así o completarlo primero.</span></div>' : '') +
       '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>' +
+      '<div id="envEstado">' + (window.NUBEC && NUBEC.estado().activa && S.enviadaNube ? '<div class="note verde">' + ic.ok + '<span><b>Ya enviado</b> a Pollos La Roca. Si cambiaste algo, vuelve a enviarlo.</span></div>' : '') + '</div>' +
       '<pre class="res" id="resumen">' + esc(resumen()) + '</pre></main>' +
-      botonesEnvio(true);
+      (window.NUBEC && NUBEC.estado().activa ? '<div class="dock"><button type="button" class="btn yel" data-act="enviarNube" id="envSi">' + ic.send + (S.enviadaNube ? 'Volver a enviar' : 'Enviar a Pollos La Roca') + '</button>' +
+        '<div class="row2"><button type="button" class="btn ghost" data-act="pdf">' + ic.pdf + 'PDF</button><button type="button" class="btn ghost" data-act="wa">WhatsApp</button></div></div>' : botonesEnvio(true));
   }
   function botonesEnvio(conPdf){
     return '<div class="dock">' + (conPdf ? '<button type="button" class="btn yel" data-act="pdf">' + ic.pdf + 'Enviar PDF</button>' : '') +
@@ -913,13 +928,81 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
   function vConfig(){
     var nombre = lsGet(NOMBRE);
-    return '<div class="ptitle"><h1>Configuración</h1><p>Así se ve la app en este teléfono.</p></div><main>' + PLR.html() +
+    return '<div class="ptitle"><h1>Configuración</h1><p>Así se ve la app en este teléfono.</p></div><main>' + cardNube() + PLR.html() +
       '<div class="card"><h2>Tu nombre</h2><div class="addrow"><span style="flex:1;font-size:18px;font-weight:800">' + esc(nombre) + '</span><button type="button" class="btn ghost sm" data-act="editName">Cambiar nombre</button></div></div>' +
       '<button type="button" class="btn dashed" data-aj-reset>Dejarla como venía</button>' +
       '<p class="ver">Pollos La Roca · Chofer · Versión ' + VERSION + '</p></main>';
   }
+  /* ---------- conexión con Pollos La Roca ---------- */
+  var nubeErr = '', nubeEntrando = false;
+  var SINCUENTA = 'pollos-la-roca-chofer-sincuenta';
+  function sinCuenta(){ return lsGet(SINCUENTA) === '1'; }
+  function pideEntrar(){ return !!window.NUBEC && !NUBEC.estado().activa && !sinCuenta(); }
+  function chipNube(){
+    if(!window.NUBEC) return '';
+    var n = NUBEC.estado(); if(!n.activa) return '';
+    var t = n.estado === 'aldia' ? ['ok', '✓ Conectado'] : n.estado === 'sinred' ? ['warn', '⚠ Sin señal'] : n.estado === 'error' ? ['warn', '⚠ No se pudo subir'] : ['', '↑ Subiendo…'];
+    return '<button type="button" class="pill nube ' + t[0] + '" data-act="irNube">' + t[1] + '</button>';
+  }
+  function cardNube(compacto){
+    if(!window.NUBEC) return '';
+    var n = NUBEC.estado();
+    if(n.activa){
+      var txt = n.estado === 'aldia' ? 'Todo lo tuyo ya llegó.' : n.estado === 'sinred' ? 'Sin señal. Lo tuyo está guardado en el teléfono y se sube solo cuando vuelva la señal.' : n.estado === 'error' ? (n.detalle || 'No se pudo subir. Se vuelve a intentar solo.') : 'Subiendo…';
+      return '<div class="card" id="cNube"><h2>Conexión con Pollos La Roca</h2><p class="muted2">Conectado' + (n.rol === 'admin' ? ' con la cuenta de la oficina' : n.rol === 'chofer' ? ' con la cuenta del chofer' : '') + ' (<b>' + esc(n.correo) + '</b>). ' + esc(txt) + '</p>' +
+        '<p class="muted2">Tus hojas se siguen guardando en este teléfono como siempre. Al terminar el día tocas <b>Enviar a Pollos La Roca</b>.</p>' +
+        '<button type="button" class="btn ghost" data-act="nubeSalir">Salir de la cuenta</button></div>';
+    }
+    return '<div class="card" id="cNube">' + (compacto ? '' : '<h2>Conexión con Pollos La Roca</h2><p class="muted2">Entra con la cuenta del chofer y tu día llega solo a Pollos La Roca. Solo se pide una vez; aunque no haya señal, la app sigue funcionando igual.</p>') +
+      '<form class="nubeform" id="fNube" novalidate>' +
+      '<label class="f" for="nCorreo">Correo<input class="in" id="nCorreo" type="email" autocomplete="username" autocapitalize="off" inputmode="email" style="font-size:18px"></label>' +
+      '<label class="f" for="nClave">Contraseña<span style="display:flex;gap:8px"><input class="in" id="nClave" type="password" autocomplete="current-password" style="font-size:18px;flex:1"><button type="button" class="btn ghost sm" data-ver style="flex:none;padding:0 14px">Ver</button></span></label>' +
+      (nubeErr ? '<div class="nubeerr" role="alert">' + esc(nubeErr) + '</div>' : '') +
+      '<button type="submit" class="btn dark"' + (nubeEntrando ? ' disabled' : '') + '>' + (nubeEntrando ? 'Entrando…' : 'Entrar') + '</button></form></div>';
+  }
+  function vEntrar(){
+    return '<div class="welcome"><div class="logo">' + ic.chick + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:10px"><h1>Entra a Pollos La Roca</h1>' +
+      '<p>Con tu cuenta, tu día llega solo a Pollos La Roca. Solo se pide una vez: después la app se queda abierta aunque no haya señal.</p></div>' +
+      cardNube(true) + '<button type="button" class="btn ghost" data-act="sinCuenta">Usar sin cuenta por ahora</button>' +
+      '<p class="ver">Versión ' + VERSION + '</p></div>';
+  }
+  function pintarNube(){
+    $app.querySelectorAll('[data-nube]').forEach(function(el){ el.innerHTML = chipNube(); });
+    var c = document.getElementById('cNube');
+    if(c && !(document.activeElement && c.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')){ var t = document.createElement('div'); t.innerHTML = cardNube(ultimaVista === 'entrar'); c.replaceWith(t.firstElementChild); }
+  }
+  /* hojas que conoce la app, para subirlas */
+  function hojasParaNube(){
+    var out = [];
+    function una(d, cambio){
+      if(!d || !d.fecha || !hojaUsada(d)) return;
+      var r = conHoja(d, function(){ var ki = num(S.kmIni), kf = num(S.kmFin); return {vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, quedan:invQuedan(), gastos:totalGastos(), km:ki != null && kf != null ? kf - ki : null}; });
+      var h = JSON.parse(JSON.stringify(d)); delete h.corrigiendo; h.chofer = h.chofer || lsGet(NOMBRE) || '';
+      out.push({f:d.fecha, h:h, cambio:d.cambio || cambio || 1, resumen:r});
+    }
+    dias().forEach(function(x){ una(x.data, x.guardado); });
+    una(S, 0);
+    return out;
+  }
+  function enviarNube(){
+    var est = document.getElementById('envEstado'), bt = document.getElementById('envSi');
+    if(!hojaUsada(S)){ toast('Todavía no hay nada que enviar'); return; }
+    bt.disabled = true; bt.innerHTML = 'Enviando…';
+    est.innerHTML = '<div class="note">' + ic.info + '<span><b>Enviando…</b> No cierres la app.</span></div>';
+    enviandoNube = true; S.enviadaNube = Date.now(); S.enviada = true; save(); enviandoNube = false;
+    NUBEC.enviar(S.fecha).then(function(ok){
+      var e2 = document.getElementById('envEstado'), b2 = document.getElementById('envSi'); if(!e2) return;
+      e2.innerHTML = ok ? '<div class="note verde">' + ic.ok + '<span><b>¡Enviado!</b> Tu día ya llegó a Pollos La Roca.</span></div>' : '<div class="note red">' + ic.info + '<span><b>Sin señal.</b> Quedó guardado y se envía solo en cuanto haya señal. Puedes cerrar la app.</span></div>';
+      if(b2){ b2.disabled = false; b2.innerHTML = ic.ok + 'Listo'; b2.dataset.act = 'home'; }
+    });
+  }
+  var VISTA = 'pollos-la-roca-chofer-vista';
+  function guardarVista(){ try { sessionStorage.setItem(VISTA, JSON.stringify({view:view, diaSel:diaSel, y:window.scrollY})); } catch(e){} }
+  window.addEventListener('scroll', function(){ clearTimeout(guardarVista.t); guardarVista.t = setTimeout(guardarVista, 200); }, {passive:true});
   var ultimaVista = null;
   function render(){
+    if(pideEntrar()){ $app.className = ''; $app.innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
     var nombre = lsGet(NOMBRE), h;
     if(!nombre || editName) h = vWelcome();
     else h = (({home:vHome, config:vConfig, historial:vHist, dia:vDia, salida:vSalida, inv:vInv, acts:vActs, reg:vReg, invFin:vInvFin, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
@@ -936,6 +1019,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     var f = $app.querySelector('[data-focus]'); if(f) f.focus();
     if(view === 'home' && nombre && !editName) prepararInstalar();
     if(view === 'enviar' || view === 'dia') cargarPDF().catch(function(){});
+    guardarVista();
   }
   function ir(v){ view = v; render(); window.scrollTo(0,0); }
 
@@ -974,7 +1058,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       var it = buscarDia(diaSel); if(!it || it.tipo === 'inv') return;
       if(it.tipo === 'hoja'){ var ds = dias(); ds.forEach(function(d){ if(d.id === it.id) d.data.enviada = true; }); guardarDias(ds); return; }
     }
-    S.enviada = true; save();
+    S.enviada = true; enviandoNube = true; save(); enviandoNube = false;
   }
 
   /* ---------- eventos ---------- */
@@ -982,6 +1066,10 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     var b = e.target.closest('[data-act]'); if(!b) return;
     var a = b.dataset.act;
     if(a === 'home') ir('home');
+    else if(a === 'irNube'){ ir('config'); setTimeout(function(){ var c = document.getElementById('cNube'); if(c) c.scrollIntoView({block:'center'}); }, 50); }
+    else if(a === 'sinCuenta'){ lsSet(SINCUENTA, '1'); render(); }
+    else if(a === 'nubeSalir'){ NUBEC.salir().then(function(){ nubeErr = ''; render(); }); }
+    else if(a === 'enviarNube') enviarNube();
     else if(a === 'go' || a === 'tab') ir(b.dataset.v);
     else if(a === 'dia'){ diaSel = b.dataset.id; ir('dia'); }
     else if(a === 'editName'){ editName = true; render(); }
@@ -1050,8 +1138,16 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   document.addEventListener('focusin', function(e){
     var t = e.target; if(t.classList && t.classList.contains('v')) setTimeout(function(){ try { t.select(); } catch(err){} }, 0);
   });
+  document.addEventListener('click', function(e){ var b = e.target.closest('[data-ver]'); if(!b) return; var i = document.getElementById('nClave'); var ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver'; });
   document.addEventListener('submit', function(e){
     e.preventDefault();
+    if(e.target.id === 'fNube'){
+      var c = document.getElementById('nCorreo').value.trim(), k = document.getElementById('nClave').value;
+      if(!c || !k){ nubeErr = 'Escribe el correo y la contraseña.'; pintarNube(); return; }
+      nubeErr = ''; nubeEntrando = true; if(document.activeElement) document.activeElement.blur(); pintarNube();
+      NUBEC.entrar(c, k).then(function(){ nubeEntrando = false; try { localStorage.removeItem(SINCUENTA); } catch(err){} toast('Listo, conectado a Pollos La Roca'); render(); }, function(err){ nubeEntrando = false; nubeErr = err.message; render(); });
+      return;
+    }
     if(e.target.id === 'fName'){
       var n = document.getElementById('nombre').value.trim();
       if(!n){ document.getElementById('nameErr').textContent = 'Escribe tu nombre para continuar.'; return; }
@@ -1064,7 +1160,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     }
   });
   document.addEventListener('visibilitychange', function(){
-    if(document.visibilityState === 'hidden'){ save(); return; }
+    if(document.visibilityState === 'hidden'){ save(true); return; }
     var f = autoDia(); if(f){ if(view !== 'historial' && view !== 'config') view = 'home'; render(); toast('Hoja del ' + fmtDate(f).slice(0,5) + ' guardada en Historial'); }
   });
   window.addEventListener('pagehide', save);
@@ -1096,7 +1192,11 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 
   var fAuto = autoDia();
+  var vg = null; try { vg = JSON.parse(sessionStorage.getItem(VISTA) || 'null'); } catch(e){}
+  if(vg && vg.view && /^(home|config|historial|dia|salida|inv|acts|reg|invFin|gastos|enviar)$/.test(vg.view)){ view = vg.view; diaSel = vg.diaSel || null; if(view === 'dia' && !buscarDia(diaSel)) view = 'historial'; }
+  if(window.NUBEC) NUBEC.init(function(){ if(pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); }, hojasParaNube);
   render();
+  if(vg && vg.y) requestAnimationFrame(function(){ window.scrollTo(0, vg.y); });
   if(fAuto) toast('Hoja del ' + fmtDate(fAuto).slice(0,5) + ' guardada en Historial');
 })();
 </script>
