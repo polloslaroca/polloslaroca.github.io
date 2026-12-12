@@ -1676,6 +1676,7 @@ const NUBE = (() => {
   /* --- partir los datos en documentos: uno general y uno por mes --- */
   const MESES = ['ventas', 'lotes', 'pedidos', 'gastos', 'abonos'];
   function partir(D) {
+    if (!D) return {};
     const base = { v: 2, inicio: D.inicio || {}, precios: D.precios || [], cat: D.cat, config: D.config || {}, ef: D.ef || { activos: [], meses: {} }, clientes: D.clientes || [], incidencias: D.incidencias || [], notas: D.notas || [] };
     const meses = {};
     const de = (ym) => (meses[ym] = meses[ym] || { ventas: [], lotes: [], pedidos: [], gastos: [], abonos: [], galera: {} });
@@ -1839,7 +1840,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.7.0';
+  const VERSION = '1.7.1';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2828,7 +2829,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     <label class="btn dark full" style="cursor:pointer">Cargar mi Excel<input type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-act="importarExcel" hidden></label>
     <label class="btn ghost full" style="cursor:pointer">Cargar un respaldo (.json)<input type="file" accept=".json,application/json" data-act="importarJSON" hidden></label>
     <button class="btn ghost full" data-act="empezarVacio">Empezar en blanco</button>
-    ${NUBE.estado().conectado ? `<p class="muted">Entraste como ${esc(NUBE.estado().correo)}. Tu cuenta todavía no tiene datos en la nube: lo que cargues aquí se sube solo.</p>` : ''}
+    ${NUBE.estado().conectado ? `<p class="muted">Entraste como ${esc(NUBE.estado().correo)}. Tu cuenta todavía no tiene datos en la nube. <b>Si ya tienes tus datos en otro teléfono, abre la app ahí y entra con esta cuenta</b>: se suben solos y aquí aparecen. Lo que cargues aquí también se sube.</p>` : ''}
     <p class="ver">Versión ${VERSION}</p></div>`;
 
   /* ---------- render ---------- */
