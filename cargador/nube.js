@@ -48,11 +48,12 @@ window.NUBEC = (() => {
   }
 
   /* --- qué hojas faltan por subir --- */
-  const dias = () => leer('rvr:dias', []) || [];
+  const DESDE = '2026-12-12'; // solo se suben hojas de este día en adelante; lo anterior ya está en la oficina
+  const dias = () => (leer('rvr:dias', []) || []).filter((f) => f >= DESDE);
   function pendientes() {
     const p = [];
     dias().forEach((f) => { const h = leer('rvr:hoja:' + f, null); if (h && Array.isArray(h.filas) && meta.subido[f] !== (h.updatedAt || 0)) p.push({ f, h }); });
-    Object.keys(meta.subido).forEach((f) => { if (!leer('rvr:hoja:' + f, null)) p.push({ f, h: null }); }); // hojas borradas
+    Object.keys(meta.subido).filter((f) => f >= DESDE).forEach((f) => { if (!leer('rvr:hoja:' + f, null)) p.push({ f, h: null }); }); // hojas borradas
     return p;
   }
   const dentro = () => !!usuario && (rol === 'cargador' || rol === 'admin');

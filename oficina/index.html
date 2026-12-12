@@ -1847,7 +1847,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.8.0';
+  const VERSION = '1.8.1';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2826,9 +2826,10 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
   /* ---------- hojas que llegan solas del cargador (nube) ---------- */
   const numx = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+  const CARGADOR_DESDE = '2026-12-12'; // lo de antes ya está capturado en la oficina
   function hojasNuevas() {
     const imp = (S && S.datos && S.datos.importados) || {};
-    return NUBE.cargador().filter((x) => x.ventas > 0 && imp['cargador:' + x.fecha] !== x.cambio && !PDFS.lista.some((P) => P.nube && P.nube.clave === 'cargador:' + x.fecha && P.nube.cambio === x.cambio));
+    return NUBE.cargador().filter((x) => x.fecha >= CARGADOR_DESDE && x.ventas > 0 && imp['cargador:' + x.fecha] !== x.cambio && !PDFS.lista.some((P) => P.nube && P.nube.clave === 'cargador:' + x.fecha && P.nube.cambio === x.cambio));
   }
   function lectDeHoja(x) {
     const filas = (x.hoja.filas || []).filter((r) => (r.cliente || '').trim() || +r.piezas > 0 || +r.repuestos > 0).map((r, i) => {
