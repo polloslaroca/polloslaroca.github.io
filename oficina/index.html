@@ -327,6 +327,20 @@ body,.card,.it,.tile,.btn,.in,.search,.chip,.sheet,.tabs,.hero{transition:backgr
 .sw span{font-size:11px;font-weight:800}
 .muestra{border-radius:22px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
 
+/* ---------- pendientes ---------- */
+.nueva{display:flex;gap:8px;align-items:center;background:var(--soft);border-radius:999px;padding:5px 5px 5px 16px}
+.nueva input{flex:1;min-width:0;border:0;background:transparent;font-size:16px;font-weight:700;height:44px;outline:none;color:var(--ink)}
+.nota{display:flex;gap:10px;align-items:flex-start;background:var(--soft);border-radius:20px;padding:12px 14px;transition:opacity .35s,transform .35s cubic-bezier(.3,1.3,.5,1)}
+.nota.saliendo{opacity:0;transform:translateX(30px) scale(.97)}
+.chk{flex:none;width:30px;height:30px;border-radius:50%;border:2.5px solid var(--muted);background:transparent;display:grid;place-items:center;color:transparent;margin-top:1px;transition:background-color .25s,border-color .25s,color .25s,transform .3s cubic-bezier(.3,1.6,.5,1)}
+.chk:active{transform:scale(.85)}
+.nota.hecha .chk{background:var(--green);border-color:var(--green);color:#fff}
+.nic{flex:none;font-size:22px;line-height:30px}
+.ntx{flex:1;min-width:0;border:0;background:transparent;text-align:left;color:var(--ink);padding:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.ntx b{font-size:16px;font-weight:800;line-height:1.3;white-space:pre-wrap;word-break:break-word}
+.ntx span{font-size:13.5px;font-weight:600;color:var(--muted)}
+.nota.hecha .ntx b{text-decoration:line-through;color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -845,6 +859,8 @@ const XL = (() => {
     const wsE = XLSX.utils.aoa_to_sheet(efRows.map((r) => r.map((x) => (x === undefined || x === '' ? null : x))));
     wsE['!cols'] = [{ wch: 44 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, wsE, 'EF Captura');
+    add('Pendientes', 'PENDIENTES Y NOTAS', 'Desde la app', ['Tipo', 'Texto', 'Para cuándo', 'Importante', 'Cliente', 'Creado', 'Hecho', 'Hecho el'],
+      (D.notas || []).map((n) => [n.tipo || 'Pendiente', n.texto, F(n.para), n.importante === 'Sí' ? 'Sí' : '', n.cliente, F((n.creada || '').slice(0, 10)), n.tipo === 'Nota' ? '' : n.hecha ? 'Sí' : 'No', F((n.hechaEn || '').slice(0, 10))]), [12, 50, 12, 10, 20, 12, 8, 12]);
     const heads = Object.keys(D.cat); const largo = Math.max(...heads.map((h) => D.cat[h].length));
     const catRows = [['CATÁLOGOS · listas'], [''], [], heads];
     for (let i = 0; i < largo; i++) catRows.push(heads.map((h) => D.cat[h][i] || null));
@@ -1391,6 +1407,7 @@ const REP = (() => {
   const diasConVenta = (R, hasta, n) => { const s = new Set(R.ventas.filter((v) => v.fecha && v.fecha < hasta).map((v) => v.fecha)); return [...s].sort().slice(-n); };
   function pendientes(D, R, hasta) {
     const out = [];
+    (D.notas || []).filter((n) => n.tipo !== 'Nota' && !n.hecha && (!n.para || n.para <= addDays(hasta, 1))).slice(0, 6).forEach((n) => out.push([`${n.importante === 'Sí' ? '(!) ' : ''}${n.texto.replace(/\s+/g, ' ')}${n.para ? ` (para el ${fCorta(n.para)})` : ''}`, 'no']));
     const deud = R.clientes.filter((c) => c.saldo > 0.5).sort((a, b) => b.saldo - a.saldo);
     if (deud.length) out.push([`Cobrar: ${deud.slice(0, 4).map((c) => `${c.nombre} ${$0(c.saldo)}`).join(', ')}${deud.length > 4 ? ` y ${deud.length - 4} más` : ''}`, 'no']);
     const inc = R.incidencias.filter((x) => x.pendientes > 0);
@@ -1620,7 +1637,7 @@ if (typeof module !== 'undefined') module.exports = REP;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -1675,7 +1692,7 @@ if (typeof module !== 'undefined') module.exports = REP;
   }
   function ponerIds(Dx) {
     let n = Date.now();
-    ['clientes', 'ventas', 'lotes', 'pedidos', 'incidencias', 'gastos', 'abonos'].forEach((k) => (Dx[k] = Dx[k] || []).forEach((x) => { if (!x.id) x.id = 'i' + (n++).toString(36); }));
+    ['clientes', 'ventas', 'lotes', 'pedidos', 'incidencias', 'gastos', 'abonos', 'notas'].forEach((k) => (Dx[k] = Dx[k] || []).forEach((x) => { if (!x.id) x.id = 'i' + (n++).toString(36); }));
     Dx.galera = Dx.galera || {}; Dx.ef = Dx.ef || { activos: [], meses: {} }; Dx.ef.meses = Dx.ef.meses || {}; Dx.cat = Dx.cat || JSON.parse(JSON.stringify(XL.CAT_DEF));
     Dx.precios = Dx.precios || []; Dx.inicio = Dx.inicio || {}; Dx.config = Dx.config || {};
   }
@@ -1711,6 +1728,7 @@ if (typeof module !== 'undefined') module.exports = REP;
     gastos: { titulo: 'Gastos', uno: 'gasto', icono: '⛽', desc: 'Gasolina y demás' },
     abonos: { titulo: 'Abonos', uno: 'abono', icono: '🤝', desc: 'Pagos de créditos' },
     incidencias: { titulo: 'Incidencias', uno: 'queja', fem: 1, icono: '⚠️', desc: 'Quejas y reposiciones' },
+    notas: { titulo: 'Pendientes y notas', uno: 'pendiente', icono: '📝', desc: 'Lo que tienes que hacer o recordar' },
     clientes: { titulo: 'Clientes', uno: 'cliente', icono: '👥', desc: '' },
   };
 
@@ -1793,6 +1811,16 @@ if (typeof module !== 'undefined') module.exports = REP;
         { k: 'notas', l: 'Notas', t: 'area' },
       ],
       ayuda: 'La reposición se anota en Ventas (campo Reposición). Aquí se descuenta y se cierra sola.',
+    },
+    notas: {
+      def: () => ({ tipo: 'Pendiente' }),
+      campos: [
+        { k: 'texto', l: '¿Qué hay que hacer o recordar?', t: 'area', req: 1 },
+        { k: 'tipo', l: 'Tipo', t: 'seg', o: () => ['Pendiente', 'Nota'], hint: () => 'Las notas no se tachan; los pendientes sí.' },
+        { k: 'para', l: '¿Para cuándo? (opcional)', t: 'date', show: (o) => o.tipo !== 'Nota' },
+        { k: 'importante', l: 'Importancia', t: 'seg', o: () => ['', 'Sí'], ol: ['Normal', '⭐ Importante'] },
+        { k: 'cliente', l: 'Cliente relacionado (opcional)', t: 'cliente' },
+      ],
     },
     clientes: {
       def: () => ({ ruta: '' }),
@@ -1900,6 +1928,7 @@ if (typeof module !== 'undefined') module.exports = REP;
       else if (!(orig && orig.cliente === o.cliente && orig.fecha === o.fecha && N(orig.precioLista) > 0)) o.precioLista = ENG.precioLista(D(), o);
       if (orig && orig.origen && !o.origen) o.origen = orig.origen;
     }
+    if (FS.tipo === 'notas') { const orig = FS.id ? lista.find((x) => x.id === FS.id) : null; o.creada = (orig && orig.creada) || new Date().toISOString(); if (orig && orig.hecha) { o.hecha = true; o.hechaEn = orig.hechaEn; } if (o.tipo === 'Nota') delete o.para; }
     if (FS.tipo === 'clientes') {
       const otro = lista.find((c) => c.nombre === o.nombre && c.id !== FS.id);
       if (otro) { err.textContent = 'Ya hay un cliente con ese nombre.'; return; }
@@ -1998,7 +2027,8 @@ if (typeof module !== 'undefined') module.exports = REP;
         <button class="btn yel" data-nuevo="ventas">+ Venta</button><button class="btn soft" data-nuevo="pedidos">+ Pedido</button>
         <button class="btn soft" data-nuevo="lotes">+ Llegó pollo</button><button class="btn soft" data-nuevo="gastos">+ Gasto</button>
       </div>
-      <div class="h2">Pendientes</div>
+      ${tarjetaNotas()}
+      <div class="h2">Alertas de los datos</div>
       ${pend.length ? pend.map((p) => `<button class="it alerta" data-ir="${p[2]}"><span class="tx"><b style="white-space:normal">${esc(p[1])}</b></span><span aria-hidden="true">›</span></button>`).join('') : '<div class="note green">Todo en orden. No hay alertas.</div>'}
       ${sinResp ? `<button class="it" data-ir="respaldo"><span class="tx"><b>Saca un respaldo</b><span>${S.prefs.ultimoRespaldo ? 'El último fue hace más de una semana' : 'Todavía no has descargado el Excel del mes'}. Los datos solo viven en este teléfono.</span></span><span aria-hidden="true">›</span></button>` : ''}
       <div class="h2">${c.fecha === hoy ? 'Hoy' : 'Último día con ventas del mes'} · ${fl(c.fecha)}</div>
@@ -2027,7 +2057,8 @@ if (typeof module !== 'undefined') module.exports = REP;
     return `<div class="ptitle"><h1>Capturar</h1><p>Rutina diaria de unos 5 minutos.</p></div><main>
       <button class="btn dark full" data-ir="pdf" style="height:60px">📄 Cargar PDFs del cargador y del chofer</button>
       <div class="grid2">${Object.keys(cuenta).map((k) => `<button class="tile" data-ir="${k}"><span class="ic" aria-hidden="true">${COL[k].icono}</span><b>${COL[k].titulo}</b><span>${esc(cuenta[k][0])}</span>${cuenta[k][1] ? `<span class="bdg tag red">${cuenta[k][1]}</span>` : ''}</button>`).join('')}
-      <button class="tile" data-ir="clientes"><span class="ic" aria-hidden="true">👥</span><b>Clientes</b><span>${V.clientes.length} registrados</span></button></div>
+      <button class="tile" data-ir="clientes"><span class="ic" aria-hidden="true">👥</span><b>Clientes</b><span>${V.clientes.length} registrados</span></button>
+      <button class="tile" data-ir="notas"><span class="ic" aria-hidden="true">📝</span><b>Pendientes</b><span>${notasAbiertas().length} por hacer</span>${notasAbiertas().filter((n) => n.para && n.para < hoyISO()).length ? `<span class="bdg tag red">${notasAbiertas().filter((n) => n.para && n.para < hoyISO()).length}</span>` : ''}</button></div>
       <div class="note">Al cierre del día revisa el <b>Corte</b>: ahí salen en rojo las cosas que no cuadran.</div></main>`;
   };
 
@@ -2176,6 +2207,7 @@ if (typeof module !== 'undefined') module.exports = REP;
   H.mas = () => {
     const op = (ir, t, s) => `<button class="it" data-ir="${ir}"><span class="tx"><b>${t}</b><span>${s}</span></span><span aria-hidden="true">›</span></button>`;
     return `<div class="ptitle"><h1>Más</h1><p>Registros desde el ${D().inicio.fecha ? fc(D().inicio.fecha) + ' de ' + D().inicio.fecha.slice(0, 4) : '—'}</p></div><main>
+      ${op('notas', 'Pendientes y notas', notasAbiertas().length + ' por hacer')}
       ${op('pdf', 'Cargar PDFs', 'Ventas del cargador y control del chofer')}
       ${op('reportes', 'Reportes en PDF', 'Diario, semanal y mensual, para mandar o guardar')}
       ${op('sugerencia', 'Pedido sugerido al proveedor', 'Cuánto pollo pedir para la siguiente carga')}
@@ -2386,6 +2418,36 @@ if (typeof module !== 'undefined') module.exports = REP;
       <p class="ver">Se guarda en este teléfono.</p></main>`;
   };
 
+  /* ---------- pendientes y notas ---------- */
+  const notasAbiertas = () => (D().notas || []).filter((n) => n.tipo !== 'Nota' && !n.hecha);
+  const ordenNotas = (a, b) => (b.importante === 'Sí') - (a.importante === 'Sí') || (a.para || '9999').localeCompare(b.para || '9999') || (b.creada || '').localeCompare(a.creada || '');
+  function cuandoTxt(n) {
+    if (!n.para) return ''; const h = hoyISO(); const d = ENG.diffDays(h, n.para);
+    return d < 0 ? `<span class="tag red">Venció ${d === -1 ? 'ayer' : 'hace ' + -d + ' días'}</span>` : d === 0 ? '<span class="tag red">Hoy</span>' : d === 1 ? '<span class="tag yel">Mañana</span>' : `<span class="tag">${fl(n.para)}</span>`;
+  }
+  const notaHTML = (n) => `<div class="nota${n.hecha ? ' hecha' : ''}${n.tipo === 'Nota' ? ' esnota' : ''}" data-nid="${n.id}">
+    ${n.tipo === 'Nota' ? '<span class="nic" aria-hidden="true">🗒️</span>' : `<button class="chk" data-act="toggleNota" data-id="${n.id}" role="checkbox" aria-checked="${!!n.hecha}" aria-label="${n.hecha ? 'Marcar como pendiente' : 'Marcar como hecho'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`}
+    <button class="ntx" data-edit="notas:${n.id}"><b>${n.importante === 'Sí' ? '⭐ ' : ''}${esc(n.texto)}</b><span>${n.cliente ? esc(n.cliente) + ' · ' : ''}${n.hecha && n.hechaEn ? 'Hecho el ' + fc(n.hechaEn.slice(0, 10)) : n.tipo === 'Nota' ? 'Nota del ' + fc((n.creada || '').slice(0, 10)) : ''}</span>${!n.hecha ? cuandoTxt(n) : ''}</button></div>`;
+  function tarjetaNotas() {
+    const ab = notasAbiertas().sort(ordenNotas);
+    return `<div class="h2">Mis pendientes <button class="btn sm soft" style="height:34px;text-transform:none;letter-spacing:0" data-ir="notas">Ver todos</button></div>
+      <form class="nueva" data-act="notaRapida"><input id="notaRapida" placeholder="Anota un pendiente…" autocomplete="off" enterkeyhint="done" aria-label="Nuevo pendiente"><button class="btn sm yel" type="submit">Agregar</button></form>
+      ${ab.length ? ab.slice(0, 4).map(notaHTML).join('') + (ab.length > 4 ? `<button class="it" data-ir="notas"><span class="tx"><b>Y ${ab.length - 4} más</b></span><span aria-hidden="true">›</span></button>` : '') : '<p class="muted" style="margin:0 4px">Nada pendiente. Escribe arriba lo que no se te debe olvidar.</p>'}`;
+  }
+  H.notas = () => {
+    const todas = D().notas || []; const f = ui.filtros.notas || '';
+    const ab = notasAbiertas().sort(ordenNotas), notas = todas.filter((n) => n.tipo === 'Nota').sort((a, b) => (b.creada || '').localeCompare(a.creada || ''));
+    const hechas = todas.filter((n) => n.tipo !== 'Nota' && n.hecha).sort((a, b) => (b.hechaEn || '').localeCompare(a.hechaEn || ''));
+    const chip = (v, l) => `<button class="chip" data-fil="notas:${v}" aria-pressed="${f === v}">${l}</button>`;
+    return subHeader(COL.notas.desc, 'Pendientes y notas') + `<main>
+      <form class="nueva" data-act="notaRapida"><input id="notaRapida" placeholder="Anota un pendiente…" autocomplete="off" enterkeyhint="done" aria-label="Nuevo pendiente"><button class="btn sm yel" type="submit">Agregar</button></form>
+      <div class="chips">${chip('', `Por hacer (${ab.length})`)}${chip('notas', `Notas (${notas.length})`)}${chip('hechas', `Hechos (${hechas.length})`)}</div>
+      ${f === 'notas' ? (notas.length ? notas.map(notaHTML).join('') : '<div class="empty">Sin notas. Usa «+ Nota» para guardar algo que quieras recordar, como un teléfono o un acuerdo.</div>')
+        : f === 'hechas' ? (hechas.length ? hechas.slice(0, 60).map(notaHTML).join('') : '<div class="empty">Todavía no hay pendientes terminados.</div>')
+        : (ab.length ? ab.map(notaHTML).join('') : '<div class="empty">Nada pendiente. 🎉</div>')}
+      </main><button class="fab" data-nuevo="notas"${f === 'notas' ? ' data-tipo="Nota"' : ''}><b>+</b> ${f === 'notas' ? 'Nota' : 'Pendiente'}</button>`;
+  };
+
   H.respaldo = () => subHeader('Tus datos', 'Respaldo y Excel') + `<main>
     <div class="note">Los datos viven solo en este teléfono. Si se borra el navegador o cambias de teléfono, se pierden. Descarga el respaldo seguido y guárdalo en tu OneDrive.</div>
     <div class="card"><h2>Respaldo completo</h2><p class="muted" style="margin:0">Un solo archivo con todo: todos los meses, clientes y parámetros. Sirve para pasar la app a otro teléfono.</p>
@@ -2549,7 +2611,7 @@ if (typeof module !== 'undefined') module.exports = REP;
     if (d.tab) { if (d.tab === ui.tab && !ui.sub) { scrollTo({ top: 0, behavior: 'smooth' }); return; } volverAlTope(); navegar(() => { ui.tab = d.tab; ui.sub = null; }, 'tab'); return; }
     if (d.ir) return ir(d.ir);
     if (d.irc) { volverAlTope(); navegar(() => { ui.fechas.corte = d.irc; ui.tab = 'corte'; ui.sub = null; }, 'tab'); return; }
-    if (d.nuevo) { const ex = {}; if (d.cli) ex.cliente = d.cli; if (d.fecha) ex.fecha = d.fecha; return abrirForm(d.nuevo, null, ex); }
+    if (d.nuevo) { const ex = {}; if (d.cli) ex.cliente = d.cli; if (d.fecha) ex.fecha = d.fecha; if (d.tipo) ex.tipo = d.tipo; return abrirForm(d.nuevo, null, ex); }
     if (d.edit) { const [k, id] = d.edit.split(':'); return abrirForm(k, id); }
     if (d.galera) return abrirGalera(d.galera);
     if (d.cliente) { navegar(() => { ui.clienteId = d.cliente; ui.sub = 'cliente'; empujar('cliente'); }, 'adelante'); return; }
@@ -2593,6 +2655,14 @@ if (typeof module !== 'undefined') module.exports = REP;
       ui.cambioPrecio = null; guardar(); render(); toast('Precios guardados desde el ' + fc(c.desde)); return;
     }
     if (a === 'quitarPrecio') { D().precios = D().precios.filter((x) => x.desde !== d.d); guardar(); render(); return; }
+    if (a === 'toggleNota') {
+      const n = D().notas.find((x) => x.id === d.id); if (!n) return;
+      n.hecha = !n.hecha; if (n.hecha) n.hechaEn = new Date().toISOString(); else delete n.hechaEn;
+      const el = t.closest('.nota');
+      if (n.hecha && el && conAnim()) { el.classList.add('hecha', 'saliendo'); if (navigator.vibrate) navigator.vibrate(12); setTimeout(() => { guardar(); render(); }, 420); }
+      else { guardar(); render(); }
+      if (n.hecha) toast('¡Hecho! ✓'); return;
+    }
     if (a === 'limpiarBusca') { ui.buscar = ''; render(); return; }
     if (a === 'repDia') return generarReporte('dia', d.f);
     if (a === 'repSem') return generarReporte('sem', d.f);
@@ -2602,6 +2672,12 @@ if (typeof module !== 'undefined') module.exports = REP;
     if (a === 'aplicarPdf') return aplicarPdfs();
     if (a === 'compartirRuta') return compartirTexto(textoRuta(), 'Ruta ' + fc(ui.fechas.ruta));
     if (a === 'compartirCorte') return compartirTexto(textoCorte(), 'Corte ' + fc(ui.fechas.corte));
+  });
+  document.addEventListener('submit', (e) => {
+    const f = e.target; if (f.dataset.act !== 'notaRapida') return; e.preventDefault();
+    const inp = f.querySelector('input'); const txt = inp.value.trim(); if (!txt) { inp.focus(); return; }
+    D().notas = D().notas || []; D().notas.unshift({ id: nuevoId(), texto: txt, tipo: 'Pendiente', creada: new Date().toISOString() });
+    guardar(); render(); const nuevo = document.getElementById('notaRapida'); if (nuevo) nuevo.focus(); toast('Pendiente agregado');
   });
   document.addEventListener('input', (e) => {
     const t = e.target;
