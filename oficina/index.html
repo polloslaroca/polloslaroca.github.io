@@ -1786,7 +1786,7 @@ const NUBE = (() => {
     }, (e) => poner('error', mensaje(e))));
     // hojas que suben el cargador (y luego el chofer): solo se leen, la oficina decide cuándo acomodarlas
     desuscribir.push(FBx.onSnapshot(FBx.collection(db, 'cargador'), (s) => {
-      const L = []; s.forEach((d) => { try { const x = d.data(); L.push({ fecha: d.id, cambio: x.cambio || 0, cargador: x.cargador || '', chofer: x.chofer || '', ventas: x.ventas || 0, piezas: x.piezas || 0, total: x.total || 0, hoja: JSON.parse(x.hoja) }); } catch (e) {} });
+      const L = []; s.forEach((d) => { try { const x = d.data(); L.push({ fecha: d.id, subido: (x.actualizado && x.actualizado.toMillis && x.actualizado.toMillis()) || 0, correo: x.correo || '', cambio: x.cambio || 0, cargador: x.cargador || '', chofer: x.chofer || '', ventas: x.ventas || 0, piezas: x.piezas || 0, total: x.total || 0, hoja: JSON.parse(x.hoja) }); } catch (e) {} });
       hojasCargador = L.sort((a, b) => a.fecha.localeCompare(b.fecha)); if (h.alCargador) h.alCargador();
     }, (e) => console.error(e)));
   }
@@ -1847,7 +1847,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.8.1';
+  const VERSION = '1.8.2';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2706,6 +2706,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
           <div class="kv"><span>Última vez sincronizado</span><b>${hace(e.ultimoOk)}</b></div><div class="kv"><span>Cambios por subir</span><b>${e.pendientes}</b></div>
           <div class="row"><button class="btn soft" data-act="subirNube">Subir ahora</button><button class="btn redl" data-act="salirNube">Salir de la cuenta</button></div>
           <p class="muted" style="margin:0">Si sales, tus datos se quedan en este teléfono pero la app te va a pedir la contraseña para volver a verlos.</p></div>
+        ${tarjetaApps()}
         <div class="card"><h2>¿Qué significa cada aviso?</h2>
           <div class="kv"><span>✓ Guardado en la nube</span><b>Todo está respaldado</b></div>
           <div class="kv"><span>↑ Guardando en la nube…</span><b>Subiendo lo último</b></div>
@@ -2858,7 +2859,23 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       <b style="font-size:17px">📥 ${L.length === 1 ? 'Llegó una hoja' : 'Llegaron ' + L.length + ' hojas'} del cargador</b>
       <span style="font-weight:700">${esc(dias)} · ${v} ventas · ${$$(t)}</span><span style="font-weight:800;text-decoration:underline">Revisar y acomodar ›</span></button>`;
   }
-  const pintarCargador = () => { document.querySelectorAll('#cargNube').forEach((c) => (c.innerHTML = tarjetaCargador())); };
+  let nuevasAntes = null;
+  const pintarCargador = () => {
+    const n = hojasNuevas().length;
+    if (nuevasAntes !== null && n > nuevasAntes) toast('📥 Llegó una hoja del cargador. Está en Inicio para revisarla.');
+    nuevasAntes = n;
+    document.querySelectorAll('#cargNube').forEach((c) => (c.innerHTML = tarjetaCargador()));
+    if (ui.sub === 'nube') { const y = scrollY; render(); scrollTo(0, y); }
+  };
+  function tarjetaApps() {
+    const L = NUBE.cargador().filter((x) => x.subido).sort((a, b) => b.subido - a.subido);
+    const u = L[0];
+    const cuando = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'hace un momento' : s < 3600 ? 'hace ' + Math.round(s / 60) + ' min' : s < 86400 ? 'hace ' + Math.round(s / 3600) + ' h' : new Date(t).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }); };
+    return `<div class="card"><h2>Apps conectadas</h2>
+      <div class="kv"><span>📦 Cargador${u && u.cargador ? ' · ' + esc(u.cargador) : ''}</span><b>${u ? 'Última hoja ' + cuando(u.subido) : 'Todavía no se conecta'}</b></div>
+      ${u ? `<p class="muted" style="margin:0">Hoja del ${esc(fl(u.fecha))}: ${u.ventas} ventas · ${$$(u.total)}${u.correo ? ' · subida con ' + esc(u.correo) : ''}</p>` : ''}
+      <div class="kv"><span>🚚 Chofer</span><b>Todavía no está conectado</b></div></div>`;
+  }
 
   H.abriendo = (txt) => `<div class="welcome" style="align-items:center;text-align:center"><img class="logo pulso" src="icons/icon-192.png" alt=""><p>${esc(txt)}</p></div>`;
   H.entrar = () => {
