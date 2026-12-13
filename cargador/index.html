@@ -981,7 +981,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.12.2';
+  const VERSION = '2.12.3';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1584,7 +1584,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (a === 'enviarNube') enviarNube();
     else if (a === 'irNube') { tab = 'config'; q = ''; render(); setTimeout(() => { const c = $('#cNube'); if (c) c.scrollIntoView({ block: 'center' }); }, 50); }
     else if (a === 'sinCuenta') { try { localStorage.setItem(SINCUENTA, '1'); } catch (err) {} render(); }
-    else if (a === 'nubeSalir') { NUBEC.salir().then(() => { nubeErr = ''; render(); }); }
+    else if (a === 'nubeSalir') { NUBEC.salir().then(() => { try { localStorage.removeItem('pollos-rol'); localStorage.removeItem(SINCUENTA); } catch (err) {} location.replace('../'); }); }
   });
   document.addEventListener('input', e => {
     const t = e.target;
