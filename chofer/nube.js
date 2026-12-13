@@ -41,7 +41,7 @@ window.NUBEC = (() => {
           catch (e) { if (meta.uid === u.uid && meta.rol) rol = meta.rol; else throw e; }
           try { localStorage.setItem('pollos-rol', JSON.stringify({ uid: u.uid, rol, correo: u.email })); } catch (e) {}
           if (rol === 'cargador') { location.replace('../cargador/'); return; }
-          if (rol === 'admin' && !meta.activa) { location.replace('../oficina/'); return; } // con la cuenta de la oficina, esta app te lleva a Oficina
+          if ((rol === 'admin' && !meta.activa) || rol === 'socio') { location.replace('../oficina/'); return; } // con la cuenta de la oficina, esta app te lleva a Oficina
           if (rol !== 'chofer' && rol !== 'admin') { meta.activa = false; guardarMeta(); poner('error', 'Esta cuenta no es del chofer.'); await FBx.signOut(auth); return; }
           if (meta.uid !== u.uid) meta.subido = {}; // otra cuenta: se vuelve a subir todo
           meta.uid = u.uid; meta.activa = true; meta.correo = u.email; guardarMeta();
@@ -99,6 +99,7 @@ window.NUBEC = (() => {
         await arrancar(); const c = await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave);
         const r = await conTiempo(FBx.getDoc(FBx.doc(db, 'roles', c.user.uid)), 8000); const ro = r.exists() ? r.data().rol : null;
         try { localStorage.setItem('pollos-rol', JSON.stringify({ uid: c.user.uid, rol: ro, correo: c.user.email })); } catch (e) {}
+        if (ro === 'socio') { location.replace('../oficina/'); return; }
         if (ro === 'cargador') { location.replace('../cargador/'); return; }
         if (ro !== 'chofer' && ro !== 'admin') { await FBx.signOut(auth); throw Object.assign(new Error('Esta cuenta todavía no tiene permiso de chofer.'), { code: 'sin-rol' }); }
         if (meta.uid !== c.user.uid) meta.subido = {};
