@@ -41,7 +41,7 @@ window.NUBEC = (() => {
           catch (e) { if (meta.uid === u.uid && meta.rol) rol = meta.rol; else throw e; }
           try { localStorage.setItem('pollos-rol', JSON.stringify({ uid: u.uid, rol, correo: u.email })); } catch (e) {}
           if (rol === 'cargador') { location.replace('../cargador/'); return; }
-          if (rol === 'admin' && !meta.activa) { poner('apagado'); return; } // la oficina abierta en este teléfono no sube hojas sola: hay que entrar a propósito
+          if (rol === 'admin' && !meta.activa) { location.replace('../oficina/'); return; } // con la cuenta de la oficina, esta app te lleva a Oficina
           if (rol !== 'chofer' && rol !== 'admin') { meta.activa = false; guardarMeta(); poner('error', 'Esta cuenta no es del chofer.'); await FBx.signOut(auth); return; }
           if (meta.uid !== u.uid) meta.subido = {}; // otra cuenta: se vuelve a subir todo
           meta.uid = u.uid; meta.activa = true; meta.correo = u.email; guardarMeta();
