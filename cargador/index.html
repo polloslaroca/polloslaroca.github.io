@@ -981,7 +981,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.12.1';
+  const VERSION = '2.12.2';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1119,7 +1119,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <div class="stats"><div class="stat"><span>Piezas</span><b data-out="p">${s.p}</b></div><div class="stat"><span>Repuestos</span><b data-out="r">${s.r}</b></div><div class="stat y"><span>Total</span><b data-out="t">${corto(s.t)}</b></div></div></div><main>`;
     if (!esHoy) h += `<div class="note red">${ic.info}<span>Estás viendo la hoja del <b>${esc(fechaLarga(hoja.fecha))}</b>. <button type="button" data-act="irHoy" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Volver a hoy</button></span></div>`;
     h += `<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">${ic.x}</button></div>`;
-    if (window.NUBEC && !NUBEC.estado().activa && esHoy) h += `<div class="note">${ic.info}<span>Conecta la app con Pollos La Roca para que tus hojas lleguen solas, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>`;
+    if (window.NUBEC && !NUBEC.estado().activa && !NUBEC.esperando() && esHoy) h += `<div class="note">${ic.info}<span>Conecta la app con Pollos La Roca para que tus hojas lleguen solas, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>`;
     h += `<div class="search">${ic.search}<label for="q" class="sr">Buscar cliente</label><input class="in" id="q" placeholder="¿A quién le vendiste?" autocomplete="off" autocapitalize="words" enterkeyhint="search" value="${esc(q)}"></div><div class="sugs" id="sugs">${sugsHtml()}</div>`;
     const rs = rutas();
     if (clientes.lista.length) {
@@ -1652,7 +1652,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (['inicio', 'historial', 'config'].includes(vistaGuardada.tab)) tab = vistaGuardada.tab;
     if (vistaGuardada.fecha && vistaGuardada.fecha !== hoy() && ls.get(K.dias, []).includes(vistaGuardada.fecha)) cargarHoja(vistaGuardada.fecha);
   }
-  if (window.NUBEC) NUBEC.init(() => { if (ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); });
+  let activaAntes = window.NUBEC ? NUBEC.estado().activa : false;
+  if (window.NUBEC) NUBEC.init(() => { const ac = NUBEC.estado().activa; if (ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar') || ac !== activaAntes) { activaAntes = ac; render(); } else pintarNube(); });
   render();
   if (vistaGuardada && vistaGuardada.y) requestAnimationFrame(() => window.scrollTo(0, vistaGuardada.y));
 })();
