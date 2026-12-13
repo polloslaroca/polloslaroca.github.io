@@ -1,6 +1,6 @@
 /* Modo sin conexión de Control Operativo.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '2.12.1';
+const VERSION = '2.12.2';
 const CACHE = 'control-operativo-' + VERSION;
 const ASSETS = [
   './',

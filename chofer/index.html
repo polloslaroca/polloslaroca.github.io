@@ -485,7 +485,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.12.1';
+  var VERSION = '2.12.2';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
@@ -759,7 +759,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     else if(S.fecha !== todayISO()) h += '<div class="note red">' + ic.info + '<span>Estos datos son del <b>' + fmtDate(S.fecha) + '</b>. Si ya es otro día, toca <b>Empezar día nuevo</b> abajo.</span></div>';
     h += '<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">' + ic.x + '</button></div>';
     if(window.NUBEC && NUBEC.estado().activa && S.enviadaNube) h += '<div class="note verde">' + ic.ok + '<span><b>Día enviado a Pollos La Roca</b> a las ' + new Date(S.enviadaNube).toLocaleTimeString('es-MX', {hour:'numeric', minute:'2-digit'}) + '. Si cambias algo, vuelve a enviarlo.</span></div>';
-    else if(window.NUBEC && !NUBEC.estado().activa && !S.corrigiendo) h += '<div class="note">' + ic.info + '<span>Conecta la app con Pollos La Roca para que tu día llegue solo, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>';
+    else if(window.NUBEC && !NUBEC.estado().activa && !NUBEC.esperando() && !S.corrigiendo) h += '<div class="note">' + ic.info + '<span>Conecta la app con Pollos La Roca para que tu día llegue solo, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>';
     h += '<h2 class="h2">Tu día, paso a paso</h2>';
     st.forEach(function(s,i){
       h += '<button type="button" class="step ' + s.state + '" data-act="go" data-v="' + s.id + '"><span class="n">' + (s.ok ? ic.ok : (i+1)) + '</span><span class="tx"><b>' + s.t + '</b><span>' + esc(s.d) + '</span></span><span class="tag">' + (s.ok ? 'Listo' : s.state === 'now' ? 'Ahora' : 'Falta') + '</span></button>';
@@ -1194,7 +1194,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   var fAuto = autoDia();
   var vg = null; try { vg = JSON.parse(sessionStorage.getItem(VISTA) || 'null'); } catch(e){}
   if(vg && vg.view && /^(home|config|historial|dia|salida|inv|acts|reg|invFin|gastos|enviar)$/.test(vg.view)){ view = vg.view; diaSel = vg.diaSel || null; if(view === 'dia' && !buscarDia(diaSel)) view = 'historial'; }
-  if(window.NUBEC) NUBEC.init(function(){ if(ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); }, hojasParaNube);
+  var activaAntes = window.NUBEC ? NUBEC.estado().activa : false;
+  if(window.NUBEC) NUBEC.init(function(){ var ac = NUBEC.estado().activa; if(ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar') || ac !== activaAntes){ activaAntes = ac; render(); } else pintarNube(); }, hojasParaNube);
   render();
   if(vg && vg.y) requestAnimationFrame(function(){ window.scrollTo(0, vg.y); });
   if(fAuto) toast('Hoja del ' + fmtDate(fAuto).slice(0,5) + ' guardada en Historial');
