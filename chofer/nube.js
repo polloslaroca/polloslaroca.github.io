@@ -29,7 +29,7 @@ window.NUBEC = (() => {
     if (arrancando) return arrancando;
     arrancando = (async () => {
       await cargarSDK(); FBx = window.FB;
-      app = FBx.initializeApp(CFG, 'chofer'); // sesión propia: no se mezcla con Oficina aunque estén en el mismo teléfono
+      app = FBx.initializeApp(CFG); // una sola sesión para todas las apps de Pollos La Roca // sesión propia: no se mezcla con Oficina aunque estén en el mismo teléfono
       auth = FBx.getAuth(app);
       db = FBx.initializeFirestore(app, { localCache: FBx.memoryLocalCache() });
       FBx.onAuthStateChanged(auth, async (u) => {
@@ -38,6 +38,9 @@ window.NUBEC = (() => {
         try {
           try { const r = await conTiempo(FBx.getDoc(FBx.doc(db, 'roles', u.uid)), 6000); rol = r.exists() ? r.data().rol : null; meta.rol = rol; }
           catch (e) { if (meta.uid === u.uid && meta.rol) rol = meta.rol; else throw e; }
+          try { localStorage.setItem('pollos-rol', JSON.stringify({ uid: u.uid, rol, correo: u.email })); } catch (e) {}
+          if (rol === 'cargador') { location.replace('../cargador/'); return; }
+          if (rol === 'admin' && !meta.activa) { poner('apagado'); return; } // la oficina abierta en este teléfono no sube hojas sola: hay que entrar a propósito
           if (rol !== 'chofer' && rol !== 'admin') { meta.activa = false; guardarMeta(); poner('error', 'Esta cuenta no es del chofer.'); await FBx.signOut(auth); return; }
           if (meta.uid !== u.uid) meta.subido = {}; // otra cuenta: se vuelve a subir todo
           meta.uid = u.uid; meta.activa = true; meta.correo = u.email; guardarMeta();
@@ -87,12 +90,14 @@ window.NUBEC = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programar(300); });
 
   return {
-    init(cb, fu) { alCambiar = cb || alCambiar; if (fu) fuente = fu; if (meta.activa) { poner(navigator.onLine ? 'conectando' : 'sinred'); arrancar().catch((e) => poner('sinred', mensaje(e))); } },
+    init(cb, fu) { alCambiar = cb || alCambiar; if (fu) fuente = fu; if (meta.activa) { poner(navigator.onLine ? 'conectando' : 'sinred'); arrancar().catch((e) => poner('sinred', mensaje(e))); } else if (localStorage.getItem('pollos-rol')) arrancar().catch(() => {}); },
     async entrar(correo, clave) {
       poner('conectando');
       try {
         await arrancar(); const c = await FBx.signInWithEmailAndPassword(auth, correo.trim(), clave);
         const r = await conTiempo(FBx.getDoc(FBx.doc(db, 'roles', c.user.uid)), 8000); const ro = r.exists() ? r.data().rol : null;
+        try { localStorage.setItem('pollos-rol', JSON.stringify({ uid: c.user.uid, rol: ro, correo: c.user.email })); } catch (e) {}
+        if (ro === 'cargador') { location.replace('../cargador/'); return; }
         if (ro !== 'chofer' && ro !== 'admin') { await FBx.signOut(auth); throw Object.assign(new Error('Esta cuenta todavía no tiene permiso de chofer.'), { code: 'sin-rol' }); }
         if (meta.uid !== c.user.uid) meta.subido = {};
         rol = ro; meta.rol = ro; meta.uid = c.user.uid; meta.activa = true; meta.correo = c.user.email; guardarMeta();

@@ -3,36 +3,124 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1e2b2f">
-<link rel="icon" type="image/png" href="chofer/icons/icon-192.png">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Pollos La Roca</title>
 <style>
-  :root{--bg:#f3f0ea;--ink:#1e2b2f;--muted:#6a7477;--line:#e5e0d7;--accent:#e8892b;--accent-ink:#b4610f}
-  *{box-sizing:border-box}
+  :root{--bg:#FFFFFF;--ink:#111111;--soft:#F3F3F1;--line:#E0E0DC;--muted:#5A5A56;--acc:#FFC531;--red:#D3261E;color-scheme:light}
+  @media (prefers-color-scheme:dark){:root{--bg:#0F0F0E;--ink:#F2F2EE;--soft:#1B1B19;--line:#353532;--muted:#A6A6A0;color-scheme:dark}}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;background:var(--bg)}
-  body{color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;line-height:1.4}
-  header{background:var(--ink);color:#fff;padding:calc(22px + env(safe-area-inset-top)) 16px 22px}
-  header .in,main{max-width:560px;margin:0 auto}
-  header small{display:block;color:#aab8bb;font-size:13px;font-weight:600}
-  header h1{margin:2px 0 0;font-size:24px;font-weight:800}
-  main{padding:18px 14px 40px;display:flex;flex-direction:column;gap:12px}
-  a.app{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:14px;color:inherit;text-decoration:none;box-shadow:0 0 0 1px var(--line),0 2px 6px rgba(30,43,47,.04)}
-  a.app:active{transform:scale(.98)}
-  a.app img{width:60px;height:60px;border-radius:15px;flex:none}
-  a.app div{flex:1;min-width:0}
-  a.app b{display:block;font-size:17px}
-  a.app span{color:var(--muted);font-size:14px}
-  a.app i{font-style:normal;color:var(--accent-ink);font-weight:800;font-size:22px}
-  p.tip{color:var(--muted);font-size:13.5px;margin:6px 4px 0}
+  body{color:var(--ink);font-family:'Figtree','Segoe UI',Roboto,system-ui,-apple-system,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased;min-height:100vh}
+  main{max-width:440px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:calc(28px + env(safe-area-inset-top,0px)) 22px 32px}
+  .logo{width:76px;height:76px;border-radius:22px}
+  h1{margin:0;font-size:32px;font-weight:900;letter-spacing:-.5px;line-height:1.05}
+  p{margin:0;color:var(--muted);font-weight:600;line-height:1.4}
+  form{display:flex;flex-direction:column;gap:12px;background:var(--soft);border-radius:24px;padding:18px}
+  label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:800}
+  .in{height:56px;border-radius:16px;border:2px solid var(--line);background:var(--bg);padding:0 14px;font:inherit;font-size:18px;color:inherit;width:100%}
+  .in:focus{outline:none;border-color:var(--ink)}
+  .fila{display:flex;gap:8px}.fila .in{flex:1}
+  .btn{height:56px;border-radius:999px;border:0;font:inherit;font-size:17px;font-weight:900;cursor:pointer;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;text-decoration:none}
+  .btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+  .btn.sm{height:56px;padding:0 16px;font-size:15px;flex:none}
+  .btn:disabled{opacity:.6}
+  .err{color:var(--red);font-weight:800;font-size:14.5px}
+  .ver{text-align:center;font-size:13px}
+  details{color:var(--muted);font-weight:700;font-size:14.5px}
+  details summary{cursor:pointer;padding:6px 0}
+  .apps{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .cargando{align-items:center;text-align:center}
+  .pulso{animation:pulso 1.2s ease-in-out infinite}
+  @keyframes pulso{50%{transform:scale(.92);opacity:.7}}
 </style>
 </head>
 <body>
-<header><div class="in"><small>Apps de trabajo</small><h1>Pollos La Roca</h1></div></header>
-<main>
-  <a class="app" href="chofer/"><img src="chofer/icons/icon-192.png" alt=""><div><b>Chofer</b><span>Control operativo del día: ruta, kilometraje, gasolina, gastos.</span></div><i>›</i></a>
-  <a class="app" href="oficina/"><img src="oficina/icons/icon-192.png" alt=""><div><b>Oficina</b><span>Control del mes: pedidos, ventas, galera, corte y resumen.</span></div><i>›</i></a>
-  <a class="app" href="cargador/"><img src="cargador/icons/icon-192.png" alt=""><div><b>Cargador</b><span>Ventas en ruta: clientes, piezas, precios y PDF de la hoja.</span></div><i>›</i></a>
-  <p class="tip">Abre tu app y toca <b>Instalar</b> para tenerla en tu pantalla y usarla sin señal.</p>
-</main>
+<main id="app" class="cargando"><img class="logo pulso" src="icons/icon-192.png" alt=""><p>Abriendo…</p></main>
+<script>
+/* Entrada única de Pollos La Roca: entras con tu cuenta y te manda a tu app (oficina, chofer o cargador). */
+(function(){
+  'use strict';
+  var VERSION = '1.0.0';
+  var CFG = { apiKey: 'AIzaSyBrHxyoKcPrz645uWgQ5ESjtmiXGyKws1E', authDomain: 'pollos-la-roca.firebaseapp.com', projectId: 'pollos-la-roca', storageBucket: 'pollos-la-roca.firebasestorage.app', messagingSenderId: '582011971201', appId: '1:582011971201:web:f68efc74cd53816b84cf80' };
+  var DESTINO = { admin: 'oficina/', socio: 'oficina/', chofer: 'chofer/', cargador: 'cargador/' };
+  var $app = document.getElementById('app');
+  var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var leerRol = function(){ try { return JSON.parse(localStorage.getItem('pollos-rol') || 'null'); } catch(e){ return null; } };
+  var irA = function(rol){ var d = DESTINO[rol]; if(d){ location.replace(d); return true; } return false; };
+  var error = '', entrando = false;
+
+  function pintarEntrar(){
+    $app.className = '';
+    $app.innerHTML = '<img class="logo" src="icons/icon-192.png" alt="">' +
+      '<div style="display:flex;flex-direction:column;gap:8px"><h1>Entra a Pollos La Roca</h1><p>Con tu correo y contraseña. La app sabe quién eres y te lleva a lo tuyo. Solo se pide una vez.</p></div>' +
+      '<form id="f" novalidate>' +
+      '<label for="c">Correo<input class="in" id="c" type="email" autocomplete="username" autocapitalize="off" inputmode="email"></label>' +
+      '<label for="k">Contraseña<span class="fila"><input class="in" id="k" type="password" autocomplete="current-password"><button type="button" class="btn ghost sm" id="ver">Ver</button></span></label>' +
+      (error ? '<div class="err" role="alert">' + esc(error) + '</div>' : '') +
+      '<button class="btn" type="submit"' + (entrando ? ' disabled' : '') + '>' + (entrando ? 'Entrando…' : 'Entrar') + '</button></form>' +
+      '<details><summary>¿Sin señal o sin cuenta? Abrir una app directo</summary><div class="apps">' +
+      '<a class="btn ghost" href="chofer/">Chofer</a><a class="btn ghost" href="cargador/">Cargador</a><a class="btn ghost" href="oficina/">Oficina</a></div></details>' +
+      '<p class="ver">Versión ' + VERSION + '</p>';
+    document.getElementById('ver').onclick = function(){ var i = document.getElementById('k'); var v = i.type === 'password'; i.type = v ? 'text' : 'password'; this.textContent = v ? 'Ocultar' : 'Ver'; };
+    document.getElementById('f').onsubmit = entrar;
+  }
+  function mensaje(e){
+    var c = (e && e.code) || '';
+    if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'Correo o contraseña incorrectos.';
+    if(/too-many-requests/.test(c)) return 'Demasiados intentos. Espera unos minutos.';
+    if(/network|unavailable/.test(c)) return 'Para entrar necesitas señal.';
+    return (e && e.message) || 'No se pudo entrar.';
+  }
+
+  var auth = null, db = null, FBx = null;
+  function sdk(){
+    if(window.FB) return Promise.resolve();
+    return new Promise(function(ok, mal){ var s = document.createElement('script'); s.src = 'firebase.min.js'; s.onload = ok; s.onerror = function(){ mal(Object.assign(new Error('Sin internet'), {code:'unavailable'})); }; document.head.appendChild(s); });
+  }
+  function arrancar(){
+    return sdk().then(function(){
+      if(auth) return;
+      FBx = window.FB; var app = FBx.initializeApp(CFG); auth = FBx.getAuth(app); db = FBx.initializeFirestore(app, { localCache: FBx.memoryLocalCache() });
+    });
+  }
+  function rolDe(u){
+    var cache = leerRol();
+    return Promise.race([
+      FBx.getDoc(FBx.doc(db, 'roles', u.uid)).then(function(r){ return r.exists() ? r.data().rol : null; }),
+      new Promise(function(_, mal){ setTimeout(function(){ mal(Object.assign(new Error('timeout'), {code:'unavailable'})); }, 7000); })
+    ]).then(function(rol){ try { localStorage.setItem('pollos-rol', JSON.stringify({uid:u.uid, rol:rol, correo:u.email})); } catch(e){} return rol; },
+      function(e){ if(cache && cache.uid === u.uid && cache.rol) return cache.rol; throw e; });
+  }
+  function entrar(e){
+    e.preventDefault();
+    var c = document.getElementById('c').value.trim(), k = document.getElementById('k').value;
+    if(!c || !k){ error = 'Escribe el correo y la contraseña.'; pintarEntrar(); return; }
+    error = ''; entrando = true; pintarEntrar();
+    arrancar().then(function(){ return FBx.signInWithEmailAndPassword(auth, c, k); })
+      .then(function(cr){ return rolDe(cr.user); })
+      .then(function(rol){
+        if(!irA(rol)){ entrando = false; error = 'Esta cuenta todavía no tiene permiso. Pídele a la oficina que te lo dé.'; FBx.signOut(auth); pintarEntrar(); }
+      }, function(err){ entrando = false; error = mensaje(err); pintarEntrar(); });
+  }
+
+  arrancar().then(function(){
+    var visto = false;
+    FBx.onAuthStateChanged(auth, function(u){
+      if(visto) return; visto = true;
+      if(!u){ pintarEntrar(); return; }
+      rolDe(u).then(function(rol){ if(!irA(rol)) pintarEntrar(); }, function(){ var r = leerRol(); if(!(r && r.uid === u.uid && irA(r.rol))) pintarEntrar(); });
+    });
+  }, function(){
+    // sin señal y sin el SDK guardado: si ya sabemos quién eres, directo a tu app
+    var r = leerRol(); if(!(r && irA(r.rol))) pintarEntrar();
+  });
+
+  if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js', {scope:'./'}).catch(function(){}); });
+})();
+</script>
 </body>
 </html>
