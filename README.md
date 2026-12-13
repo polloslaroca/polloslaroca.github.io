@@ -1,4 +1,7 @@
-# Pollos La Roca · Apps de trabajo
+# Pollos La Roca
+
+**Entrada única:** https://polloslaroca.github.io/ — entras con tu cuenta y te manda a tu app (Oficina, Chofer o Cargador). Todas comparten la misma sesión.
+
 
 - **Chofer** → https://polloslaroca.github.io/chofer/ (control operativo del día)
 - **Oficina** → https://polloslaroca.github.io/oficina/ (control del mes: lo que hacía el Excel)
