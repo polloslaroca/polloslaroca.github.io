@@ -1,6 +1,6 @@
 /* Modo sin conexión de Control Operativo.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '2.12.0';
+const VERSION = '2.12.1';
 const CACHE = 'control-operativo-' + VERSION;
 const ASSETS = [
   './',
@@ -48,19 +48,12 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    // Abre al instante con la copia guardada; en segundo plano baja la versión nueva
-    const net = fetch(req.url, { cache: 'no-cache' })
-      .then((r) => {
-        if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copy)); }
-        return r;
-      })
-      .catch(() => null);
-    e.waitUntil(net);
-    e.respondWith(
-      caches.match('./index.html').then((hit) => hit || net.then((r) => r ||
-        new Response('<h1>Sin conexión</h1><p>Abre la app una vez con internet.</p>',
-          { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })))
-    );
+    // Primero la versión nueva (hasta 3 s); sin señal, la copia guardada
+    e.respondWith(Promise.race([
+      fetch(req.url, { cache: 'no-cache' }).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copy)); } return r; }),
+      new Promise((_, mal) => setTimeout(mal, 3000))
+    ]).catch(() => caches.match('./index.html').then((hit) => hit ||
+      new Response('<h1>Sin conexión</h1><p>Abre la app una vez con internet.</p>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }))));
     return;
   }
 

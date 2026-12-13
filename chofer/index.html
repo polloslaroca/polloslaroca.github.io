@@ -485,7 +485,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.12.0';
+  var VERSION = '2.12.1';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
@@ -1002,7 +1002,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   window.addEventListener('scroll', function(){ clearTimeout(guardarVista.t); guardarVista.t = setTimeout(guardarVista, 200); }, {passive:true});
   var ultimaVista = null;
   function render(){
-    if(pideEntrar()){ $app.className = ''; $app.innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
+    if(pideEntrar()){ $app.className = ''; if(NUBEC.esperando()){ $app.innerHTML = '<div class="welcome" style="align-items:center;text-align:center;justify-content:center"><div class="logo">' + ic.chick + '</div><p>Abriendo…</p></div>'; ultimaVista = 'abriendo'; return; } $app.innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
     var nombre = lsGet(NOMBRE), h;
     if(!nombre || editName) h = vWelcome();
     else h = (({home:vHome, config:vConfig, historial:vHist, dia:vDia, salida:vSalida, inv:vInv, acts:vActs, reg:vReg, invFin:vInvFin, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
@@ -1194,7 +1194,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   var fAuto = autoDia();
   var vg = null; try { vg = JSON.parse(sessionStorage.getItem(VISTA) || 'null'); } catch(e){}
   if(vg && vg.view && /^(home|config|historial|dia|salida|inv|acts|reg|invFin|gastos|enviar)$/.test(vg.view)){ view = vg.view; diaSel = vg.diaSel || null; if(view === 'dia' && !buscarDia(diaSel)) view = 'historial'; }
-  if(window.NUBEC) NUBEC.init(function(){ if(pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); }, hojasParaNube);
+  if(window.NUBEC) NUBEC.init(function(){ if(ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); }, hojasParaNube);
   render();
   if(vg && vg.y) requestAnimationFrame(function(){ window.scrollTo(0, vg.y); });
   if(fAuto) toast('Hoja del ' + fmtDate(fAuto).slice(0,5) + ' guardada en Historial');

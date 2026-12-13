@@ -981,7 +981,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.12.0';
+  const VERSION = '2.12.1';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1251,7 +1251,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   window.addEventListener('scroll', () => { clearTimeout(guardarVista.t); guardarVista.t = setTimeout(guardarVista, 200); }, { passive: true });
   let ultimaVista = null;
   function render() {
-    if (pideEntrar()) { $('#app').className = ''; $('#app').innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
+    if (pideEntrar()) { $('#app').className = ''; if (NUBEC.esperando()) { $('#app').innerHTML = `<div class="welcome" style="align-items:center;text-align:center;justify-content:center"><div class="logo">${ic.chick}</div><p>Abriendo…</p></div>`; ultimaVista = 'abriendo'; return; } $('#app').innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
     const bienvenida = !nombre() || editName;
     let h = bienvenida ? vWelcome() : tab === 'historial' ? vHist() : tab === 'config' ? vConfig() : vHome();
     if (!bienvenida) h += PLR.nav([['inicio', 'inicio'], ['historial', 'historial'], ['config', 'config']], tab);
@@ -1652,7 +1652,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (['inicio', 'historial', 'config'].includes(vistaGuardada.tab)) tab = vistaGuardada.tab;
     if (vistaGuardada.fecha && vistaGuardada.fecha !== hoy() && ls.get(K.dias, []).includes(vistaGuardada.fecha)) cargarHoja(vistaGuardada.fecha);
   }
-  if (window.NUBEC) NUBEC.init(() => { if (pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); });
+  if (window.NUBEC) NUBEC.init(() => { if (ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar')) render(); else pintarNube(); });
   render();
   if (vistaGuardada && vistaGuardada.y) requestAnimationFrame(() => window.scrollTo(0, vistaGuardada.y));
 })();
