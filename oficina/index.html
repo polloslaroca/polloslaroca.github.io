@@ -1914,6 +1914,7 @@ const NUBE = (() => {
     init(ganchos) {
       h = ganchos;
       if (meta.activa) { sesion = 'cargando'; arrancar().catch((e) => { sesion = 'sinsdk'; poner('sinred', mensaje(e)); }); }
+      else if (localStorage.getItem('pollos-rol')) { sesion = 'cargando'; arrancar().catch(() => { sesion = meta.uid ? 'fuera' : 'apagada'; poner('apagado'); }); } // entró por la entrada única
       else if (meta.uid) { sesion = 'fuera'; arrancar().catch(() => {}); }
     },
     async entrar(correo, clave) {
@@ -1935,7 +1936,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.12.0';
+  const VERSION = '1.12.1';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');

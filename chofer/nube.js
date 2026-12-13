@@ -13,7 +13,8 @@ window.NUBEC = (() => {
   const guardarMeta = () => { try { localStorage.setItem(LS, JSON.stringify(meta)); } catch (e) {} };
   let FBx = null, app = null, auth = null, db = null, usuario = null, rol = null, alCambiar = () => {};
   let estado = 'apagado', detalle = '', timer = null, subiendo = false, otraVez = false;
-  const poner = (e, d) => { estado = e; detalle = d || ''; try { alCambiar(); } catch (x) {} };
+  let esperando = false; // abriendo con la sesión de la entrada única: todavía no sabemos quién es
+  const poner = (e, d) => { esperando = false; estado = e; detalle = d || ''; try { alCambiar(); } catch (x) {} };
 
   let carga = null;
   function cargarSDK() {
@@ -90,7 +91,8 @@ window.NUBEC = (() => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programar(300); });
 
   return {
-    init(cb, fu) { alCambiar = cb || alCambiar; if (fu) fuente = fu; if (meta.activa) { poner(navigator.onLine ? 'conectando' : 'sinred'); arrancar().catch((e) => poner('sinred', mensaje(e))); } else if (localStorage.getItem('pollos-rol')) arrancar().catch(() => {}); },
+    init(cb, fu) { alCambiar = cb || alCambiar; if (fu) fuente = fu; if (meta.activa) { poner(navigator.onLine ? 'conectando' : 'sinred'); arrancar().catch((e) => poner('sinred', mensaje(e))); } else if (localStorage.getItem('pollos-rol')) { esperando = true; setTimeout(() => { if (esperando) { esperando = false; try { alCambiar(); } catch (x) {} } }, 6000); arrancar().catch(() => { esperando = false; try { alCambiar(); } catch (x) {} }); } },
+    esperando: () => esperando,
     async entrar(correo, clave) {
       poner('conectando');
       try {
