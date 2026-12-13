@@ -1936,7 +1936,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.12.1';
+  const VERSION = '1.12.2';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -3205,7 +3205,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     }
     if (a === 'sinCuenta') { ui.sinCuenta = true; try { sessionStorage.setItem('pollos-oficina-sincuenta', '1'); } catch (e) {} render(); return; }
     if (a === 'subirNube') { NUBE.subirYa(); toast('Subiendo…'); return; }
-    if (a === 'salirNube') { if (!ui.confSalir) { ui.confSalir = true; t.textContent = 'Toca otra vez para salir'; return; } ui.confSalir = false; await NUBE.salir(); toast('Saliste de la cuenta. Los datos siguen en este teléfono.'); render(); return; }
+    if (a === 'salirNube') { if (!ui.confSalir) { ui.confSalir = true; t.textContent = 'Toca otra vez para salir'; return; } ui.confSalir = false; await NUBE.salir(); try { localStorage.removeItem('pollos-rol'); sessionStorage.removeItem('pollos-oficina-sincuenta'); } catch (e) {} location.replace('../'); return; }
     if (a === 'limpiarBusca') { ui.buscar = ''; render(); return; }
     if (a === 'repDia') return generarReporte('dia', d.f);
     if (a === 'repSem') return generarReporte('sem', d.f);

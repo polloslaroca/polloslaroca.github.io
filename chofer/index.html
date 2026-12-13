@@ -485,7 +485,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.12.2';
+  var VERSION = '2.12.3';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
@@ -1068,7 +1068,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     if(a === 'home') ir('home');
     else if(a === 'irNube'){ ir('config'); setTimeout(function(){ var c = document.getElementById('cNube'); if(c) c.scrollIntoView({block:'center'}); }, 50); }
     else if(a === 'sinCuenta'){ lsSet(SINCUENTA, '1'); render(); }
-    else if(a === 'nubeSalir'){ NUBEC.salir().then(function(){ nubeErr = ''; render(); }); }
+    else if(a === 'nubeSalir'){ NUBEC.salir().then(function(){ try { localStorage.removeItem('pollos-rol'); localStorage.removeItem(SINCUENTA); } catch(err){} location.replace('../'); }); }
     else if(a === 'enviarNube') enviarNube();
     else if(a === 'go' || a === 'tab') ir(b.dataset.v);
     else if(a === 'dia'){ diaSel = b.dataset.id; ir('dia'); }
