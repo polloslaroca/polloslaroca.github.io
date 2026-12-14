@@ -477,6 +477,17 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 .nubeform{display:flex;flex-direction:column;gap:10px}
 .nubeerr{color:var(--red);font-weight:800;font-size:14px}
 .muted2{font-size:14px;font-weight:600;color:var(--muted);margin:0;line-height:1.4}
+.peds{display:flex;flex-direction:column;gap:8px}
+.ped{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:20px;padding:14px 16px;background:var(--soft);color:inherit;font:inherit;cursor:pointer;box-shadow:inset 0 0 0 2px var(--yellow)}
+.ped .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ped .tx b{font-size:17px;font-weight:900}
+.ped .tx span{font-size:14px;font-weight:600;color:var(--muted)}
+.ped .cant{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.ped .cant b{font-size:20px;font-weight:900}
+.ped .cant em{font-style:normal;font-size:13px;font-weight:900;padding:3px 10px;border-radius:999px;background:var(--yellow);color:var(--on-acc,#111)}
+.ped.ok{box-shadow:none;opacity:.75}
+.ped.ok .cant em{background:rgba(140,212,60,.25);color:inherit}
+.ped:active{transform:scale(.98)}
 </style>
 <script>
 /* Configuración: modo claro/oscuro, color, tamaño y tipo de letra. Se guarda solo en este teléfono. */
@@ -981,7 +992,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.12.5';
+  const VERSION = '2.13.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1120,6 +1131,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (!esHoy) h += `<div class="note red">${ic.info}<span>Estás viendo la hoja del <b>${esc(fechaLarga(hoja.fecha))}</b>. <button type="button" data-act="irHoy" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Volver a hoy</button></span></div>`;
     h += `<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">${ic.x}</button></div>`;
     if (window.NUBEC && !NUBEC.estado().activa && !NUBEC.esperando() && esHoy) h += `<div class="note">${ic.info}<span>Conecta la app con Pollos La Roca para que tus hojas lleguen solas, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>`;
+    const peds = window.NUBEC ? NUBEC.pedidos(hoja.fecha) : [];
+    if (peds.length) {
+      const hechos = peds.filter(p => filaDePedido(p)).length;
+      h += `<h2 class="h2">Pedidos · ${hechos} de ${peds.length} entregados</h2><div class="peds">` + peds.map(p => { const f = filaDePedido(p);
+        return `<button type="button" class="ped${f ? ' ok' : ''}" data-act="pedido" data-id="${esc(p.id)}"><span class="tx"><b>${esc(p.cliente)}</b><span>${esc([p.comunidad, p.ruta].filter(Boolean).join(' · '))}${p.repo ? ' · llevar ' + p.repo + ' repo' : ''}${p.notas ? ' · ' + esc(p.notas) : ''}</span></span><span class="cant"><b>${p.cantidad}${p.kg ? ' kg' : ''}</b><em>${f ? '✓ Entregado' : 'Entregar ›'}</em></span></button>`; }).join('') + '</div>';
+    }
     h += `<div class="search">${ic.search}<label for="q" class="sr">Buscar cliente</label><input class="in" id="q" placeholder="¿A quién le vendiste?" autocomplete="off" autocapitalize="words" enterkeyhint="search" value="${esc(q)}"></div><div class="sugs" id="sugs">${sugsHtml()}</div>`;
     const rs = rutas();
     if (clientes.lista.length) {
@@ -1340,6 +1357,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       };
       pintar();
     });
+  }
+  function filaDePedido(p) { return hoja.filas.find(r => r.pedido === p.id); }
+  function entregarPedido(id) {
+    const p = (window.NUBEC ? NUBEC.pedidos(hoja.fecha) : []).find(x => x.id === id); if (!p) return;
+    const ya = filaDePedido(p); if (ya) { abrirVenta(ya); return; }
+    const c = deCatalogo(p.cliente) || { n: p.cliente, l: p.comunidad || '', p: 0 };
+    const usual = c.p || ESTANDAR;
+    abrirVenta({ cliente: c.n, localidad: c.l || p.comunidad || '', usual, tipo: c.p ? 'acordado' : 'estandar', unidad: String(usual), piezas: p.kg ? 1 : p.cantidad, repuestos: p.repo || 0, pedido: p.id, nota: p.kg ? 'Pedido de ' + p.cantidad + ' kg' : '' });
   }
   function venderA(n) {
     const c = deCatalogo(n) || { n, l: '', p: 0 };
@@ -1582,6 +1607,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (a === 'borrarHoja') borrarHoja();
     else if (a === 'enviar') enviarHoja();
     else if (a === 'enviarNube') enviarNube();
+    else if (a === 'pedido') entregarPedido(b.dataset.id);
     else if (a === 'irNube') { tab = 'config'; q = ''; render(); setTimeout(() => { const c = $('#cNube'); if (c) c.scrollIntoView({ block: 'center' }); }, 50); }
     else if (a === 'sinCuenta') { try { localStorage.setItem(SINCUENTA, '1'); } catch (err) {} render(); }
     else if (a === 'nubeSalir') { NUBEC.salir().then(() => { try { localStorage.removeItem('pollos-rol'); localStorage.removeItem(SINCUENTA); } catch (err) {} location.replace('../'); }); }
@@ -1653,6 +1679,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (vistaGuardada.fecha && vistaGuardada.fecha !== hoy() && ls.get(K.dias, []).includes(vistaGuardada.fecha)) cargarHoja(vistaGuardada.fecha);
   }
   let activaAntes = window.NUBEC ? NUBEC.estado().activa : false;
+  if (window.NUBEC) NUBEC.alPedidos((f) => { if (f === hoja.fecha && tab === 'inicio' && ultimaVista !== 'entrar' && !document.querySelector('.sheet') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { const y = window.scrollY; render(); window.scrollTo(0, y); } });
   if (window.NUBEC) NUBEC.init(() => { const ac = NUBEC.estado().activa; if (ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar') || ac !== activaAntes) { activaAntes = ac; render(); } else pintarNube(); });
   render();
   if (vistaGuardada && vistaGuardada.y) requestAnimationFrame(() => window.scrollTo(0, vistaGuardada.y));
