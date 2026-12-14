@@ -1986,6 +1986,12 @@ const NUBE = (() => {
     async restablecer(correo) { await arrancar(); await FBx.sendPasswordResetEmail(auth, correo.trim()); },
     programar, subirYa,
     cargador: () => hojasCargador,
+    // escribe un documento suelto (p. ej. los pedidos para el cargador). true = llegó; false = sin señal o sin permiso
+    async escribir(col, id, datos, ms) {
+      if (!usuario || rol !== 'admin' || !db) return false;
+      try { await Promise.race([FBx.setDoc(FBx.doc(db, col, id), Object.assign({}, datos, { actualizado: FBx.serverTimestamp() })), new Promise((_, mal) => setTimeout(() => mal(new Error('timeout')), ms || 10000))]); return true; }
+      catch (e) { console.error(e); return false; }
+    },
     chofer: () => hojasChofer,
     estado: () => ({ estado, detalle, sesion, listo, correo: (usuario && usuario.email) || meta.correo || '', conectado: !!usuario && (rol === 'admin' || rol === 'socio'), rol: rol || (meta.activa ? meta.rol : '') || '', ultimoOk, pendientes: usuario ? pendientes() : 0, activa: !!meta.activa }),
     _partir: partir, _juntar: juntar,
@@ -1995,7 +2001,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2064,7 +2070,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   function guardar() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('No se pudo guardar: el teléfono no tiene espacio'); }
     recalcular();
-    if (S) NUBE.programar();
+    if (S) { NUBE.programar(); programarPedidos(); }
   }
   function ponerIds(Dx) {
     let n = Date.now();
@@ -2478,8 +2484,11 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   }
   H.ventas = () => listaFecha('ventas', fechaDefecto(), (v) => `<button class="it${v.alertas && !v.silenciada ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${esc(v.cliente)}</b><span>${ui.filtros.ventas ? fc(v.fecha) + ' · ' : ''}${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg limpio' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}</span>${v.alertas ? `<em${v.silenciada ? ' class="rev"' : ''}>${v.silenciada ? '✓ Revisada · ' : ''}${esc(v.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(v.total)}</b>${v.pago === 'Crédito' || v.pago === 'Parcial' ? `<span class="tag red">${v.pago}${v.debe ? ' · ' + $$(v.debe) : ''}</span>` : ''}</span></button>`,
     (vs) => vs.length ? `<div class="card"><div class="kv"><span>${vs.length} entregas · ${fmt0.format(vs.reduce((s, v) => s + N(v.piezas), 0))} pollos</span><b>${$$(vs.reduce((s, v) => s + v.total, 0))}</b></div></div>` : '');
-  H.pedidos = () => listaFecha('pedidos', ENG.addDays(hoyISO(), 1), (p) => `<button class="it${p.alertas && !p.silenciada ? ' alerta' : ''}" data-edit="pedidos:${p.id}"><span class="tx"><b>${esc(p.cliente)}</b><span>${ui.filtros.pedidos ? fc(p.fecha) + ' · ' : ''}${esc(p.comunidad)}${p.ruta ? ' · ' + esc(p.ruta) : ''}${p.repoLlevar ? ' · llevar ' + p.repoLlevar + ' repo' : ''}</span>${p.alertas ? `<em${p.silenciada ? ' class="rev"' : ''}>${p.silenciada ? '✓ Revisada · ' : ''}${esc(p.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg' : ''}</b>${tagEstado(p.estado)}</span></button>`,
-    (ps) => ps.length ? `<div class="card"><div class="kv"><span>${ps.filter((p) => p.estado !== 'Cancelado').length} pedidos</span><b>${fmt0.format(ps.filter((p) => p.estado !== 'Cancelado' && !ENG.esLimpio(p.producto)).reduce((s, p) => s + N(p.cantidad), 0))} pollos</b></div></div>` : '');
+  H.pedidos = () => listaFecha('pedidos', ENG.addDays(hoyISO(), 1), (p) => `<button class="it${p.alertas && !p.silenciada ? ' alerta' : ''}" data-edit="pedidos:${p.id}"><span class="tx"><b>${esc(p.cliente)}</b><span>${ui.filtros.pedidos ? fc(p.fecha) + ' · ' : ''}${esc(p.comunidad)}${p.ruta ? ' · ' + esc(p.ruta) : ''}${p.repoLlevar ? ' · llevar ' + p.repoLlevar + ' repo' : ''}</span>${p.alertas ? `<em${p.silenciada ? ' class="rev"' : ''}>${p.silenciada ? '✓ Revisada · ' : ''}${esc(p.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg' : ''}</b>${entregoCargador(p) ? '<span class="tag ok">✓ Entregó cargador</span>' : tagEstado(p.estado)}</span></button>`,
+    (ps, d) => ps.length ? `<div class="card"><div class="kv"><span>${ps.filter((p) => p.estado !== 'Cancelado').length} pedidos</span><b>${fmt0.format(ps.filter((p) => p.estado !== 'Cancelado' && !ENG.esLimpio(p.producto)).reduce((s, p) => s + N(p.cantidad), 0))} pollos</b></div>
+      ${NUBE.estado().conectado ? `<div class="kv"><span>${(() => { const e = pedPub()[d]; const n = ps.filter((p) => p.estado !== 'Cancelado').length; const ent = ps.filter(entregoCargador).length;
+        return e ? (e.json === firmaPedidos(d) ? '✓ El cargador ya los tiene' : '↑ Hay cambios sin mandar') + (ent ? ` · ${ent} de ${n} entregados` : '') : 'Todavía no se mandan al cargador'; })()}</span></div>
+      <button class="btn dark full" data-act="mandarPedidos" data-f="${d}">📤 Mandar pedidos al cargador</button>` : ''}</div>` : '');
   H.gastos = () => listaFecha('gastos', fechaDefecto(), (g) => `<button class="it${g.alertas && !g.silenciada ? ' alerta' : ''}" data-edit="gastos:${g.id}"><span class="tx"><b>${esc(g.categoria || 'Sin categoría')}</b><span>${ui.filtros.gastos ? fc(g.fecha) + ' · ' : ''}${esc(g.descripcion || g.notas || g.metodo || '')}</span>${g.alertas ? `<em${g.silenciada ? ' class="rev"' : ''}>${g.silenciada ? '✓ Revisada · ' : ''}${esc(g.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(g.importe)}</b></span></button>`,
     (gs) => gs.length ? `<div class="card"><div class="kv"><span>Total del día</span><b>${$$(gs.reduce((s, g) => s + N(g.importe), 0))}</b></div></div>` : '');
 
@@ -2914,8 +2923,8 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   NUBE.init({
     obtener: () => (S && S.datos) || null,
     aplicar: (Dx) => { ponerIds(Dx); if (!S) S = { v: 2, prefs: {} }; S.datos = Dx; ui.mes = ui.mes || null; guardar(); render(); },
-    alCambiar: () => pintarNube(),
-    alCargador: () => pintarCargador(),
+    alCambiar: () => { pintarNube(); if (NUBE.estado().listo && S) programarPedidos(); },
+    alCargador: () => { pintarCargador(); if (ui.sub === 'pedidos') { const y = scrollY; render(); scrollTo(0, y); } },
     preguntar: preguntarNube,
   });
 
@@ -3304,6 +3313,35 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   }, true);
 
 
+  /* ---------- pedidos para el cargador (los ve en su app y los va marcando) ---------- */
+  const PUBPED = 'pollos-oficina-pedidos-mandados';
+  const pedPub = () => { try { return JSON.parse(localStorage.getItem(PUBPED) || '{}'); } catch (e) { return {}; } };
+  function listaPedidos(f) {
+    return R.pedidos.filter((p) => p.fecha === f && p.estado !== 'Cancelado').map((p) => ({ id: p.id, cliente: p.cliente, comunidad: p.comunidad === 'No registrado' ? '' : p.comunidad, ruta: p.ruta || '', cantidad: N(p.cantidad), kg: ENG.esLimpio(p.producto), producto: p.producto || '', repo: p.repoLlevar || 0, notas: p.notas || '' }));
+  }
+  const firmaPedidos = (f) => JSON.stringify(listaPedidos(f));
+  async function mandarPedidos(f, avisar) {
+    const lista = listaPedidos(f), firma = JSON.stringify(lista), pub = pedPub();
+    if (!avisar && (pub[f] ? pub[f].json === firma : !lista.length)) return true;
+    const ok = await NUBE.escribir('catalogo', 'pedidos-' + f, { fecha: f, lista: firma, n: lista.length }, avisar ? 8000 : 15000);
+    if (ok) { pub[f] = { json: firma, t: Date.now() }; Object.keys(pub).forEach((k) => { if (k < ENG.addDays(hoyISO(), -10)) delete pub[k]; }); try { localStorage.setItem(PUBPED, JSON.stringify(pub)); } catch (e) {} }
+    if (avisar) toast(ok ? `Listo: el cargador ya tiene ${lista.length === 1 ? 'el pedido' : 'los ' + lista.length + ' pedidos'} del ${fl(f)}` : 'Sin señal: se mandan solos cuando vuelva');
+    if (ui.sub === 'pedidos') { const y = scrollY; render(); scrollTo(0, y); }
+    return ok;
+  }
+  let tPed = null;
+  function programarPedidos() {
+    if (!NUBE.estado().conectado || esSocio()) return;
+    clearTimeout(tPed);
+    tPed = setTimeout(async () => { for (let i = -1; i <= 7; i++) await mandarPedidos(ENG.addDays(hoyISO(), i), false); }, 2500);
+  }
+  // lo que el cargador ya marcó como entregado (no se carga a las ventas hasta que tú acomodes su hoja)
+  function entregoCargador(p) {
+    if (p.estado === 'Entregado' || p.estado === 'Cancelado') return false;
+    const h = NUBE.cargador().find((x) => x.fecha === p.fecha); if (!h || !h.hoja || !h.hoja.filas) return false;
+    return h.hoja.filas.some((r) => r.pedido === p.id && (+r.piezas > 0 || +r.repuestos > 0));
+  }
+
   H.abriendo = (txt) => `<div class="welcome" style="align-items:center;text-align:center"><img class="logo pulso" src="icons/icon-192.png" alt=""><p>${esc(txt)}</p></div>`;
   H.entrar = () => {
     const n = NUBE.estado(); const sinRed = !navigator.onLine;
@@ -3467,6 +3505,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (a === 'aplicarPdf') return aplicarPdfs();
     if (a === 'traerCargador') return traerCargador();
     if (a === 'borrarDia') return borrarDia();
+    if (a === 'mandarPedidos') return mandarPedidos(t.dataset.f, true);
     if (a === 'revisarUno') return revisarUno();
     if (a === 'revisarTodo') { const Dx = D(); Dx.config = Dx.config || {}; const antes = Dx.config.alertasHasta; Dx.config.alertasHasta = hoyISO(); guardar(); render(); return toast('Listo: lo de antes de hoy ya no te avisa', 'Deshacer', () => { if (antes) Dx.config.alertasHasta = antes; else delete Dx.config.alertasHasta; guardar(); render(); }); }
     if (a === 'mostrarAlertas') { delete D().config.alertasHasta; guardar(); render(); return; }

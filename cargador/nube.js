@@ -12,6 +12,18 @@ window.NUBEC = (() => {
   const guardarMeta = () => { try { localStorage.setItem(LS, JSON.stringify(meta)); } catch (e) {} };
   let FBx = null, app = null, auth = null, db = null, usuario = null, rol = null, alCambiar = () => {};
   let estado = 'apagado', detalle = '', timer = null, subiendo = false, otraVez = false;
+  /* pedidos que manda la oficina: se guardan en el teléfono para verlos sin señal */
+  let alPedidos = () => {}, oyendoPed = null;
+  const fechaLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function escucharPedidos() {
+    const h = new Date(); const dias = [-1, 0, 1].map((k) => fechaLocal(new Date(h.getFullYear(), h.getMonth(), h.getDate() + k)));
+    const clave = dias.join(','); if (oyendoPed && oyendoPed.clave === clave) return;
+    if (oyendoPed) oyendoPed.off.forEach((f) => { try { f(); } catch (e) {} });
+    oyendoPed = { clave, off: dias.map((f) => FBx.onSnapshot(FBx.doc(db, 'catalogo', 'pedidos-' + f), (d) => {
+      try { if (d.exists()) localStorage.setItem('rvr:pedidos:' + f, d.data().lista || '[]'); else localStorage.removeItem('rvr:pedidos:' + f); } catch (e) {}
+      try { alPedidos(f); } catch (e) {}
+    }, () => {})) };
+  }
   let esperando = false; // abriendo con la sesión de la entrada única: todavía no sabemos quién es
   const poner = (e, d) => { esperando = false; estado = e; detalle = d || ''; try { alCambiar(); } catch (x) {} };
 
@@ -44,6 +56,7 @@ window.NUBEC = (() => {
           if (rol !== 'cargador' && rol !== 'admin') { meta.activa = false; guardarMeta(); poner('error', 'Esta cuenta no es del cargador.'); await FBx.signOut(auth); return; }
           if (meta.uid !== u.uid) meta.subido = {}; // otra cuenta: se vuelve a subir todo
           meta.uid = u.uid; meta.activa = true; meta.correo = u.email; guardarMeta();
+          escucharPedidos();
           subirYa();
         } catch (e) { rol = meta.rol || null; poner(navigator.onLine ? 'error' : 'sinred', mensaje(e)); }
       });
@@ -93,7 +106,7 @@ window.NUBEC = (() => {
   }
   window.addEventListener('online', () => { if (meta.activa && !app) arrancar().catch(() => {}); programar(0); });
   window.addEventListener('offline', () => { if (dentro()) poner('sinred'); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') programar(300); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { programar(300); if (dentro() && db) escucharPedidos(); } });
 
   return {
     init(cb) { alCambiar = cb || alCambiar; if (meta.activa) { poner(navigator.onLine ? 'conectando' : 'sinred'); arrancar().catch((e) => poner('sinred', mensaje(e))); } else if (localStorage.getItem('pollos-rol')) { esperando = true; setTimeout(() => { if (esperando) { esperando = false; try { alCambiar(); } catch (x) {} } }, 6000); arrancar().catch(() => { esperando = false; try { alCambiar(); } catch (x) {} }); } },
@@ -114,6 +127,8 @@ window.NUBEC = (() => {
     },
     async salir() { meta.activa = false; guardarMeta(); if (auth) await FBx.signOut(auth); poner('apagado'); },
     programar,
+    pedidos: (f) => { try { return JSON.parse(localStorage.getItem('rvr:pedidos:' + f) || '[]'); } catch (e) { return []; } },
+    alPedidos: (cb) => { alPedidos = cb; },
     // envía ya y espera: true = llegó, false = sin señal (se va sola después)
     async enviar(f) {
       if (!dentro()) return false;
