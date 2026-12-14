@@ -2004,7 +2004,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.15.0';
+  const VERSION = '1.15.1';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2490,8 +2490,8 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   H.pedidos = () => listaFecha('pedidos', ENG.addDays(hoyISO(), 1), (p) => `<button class="it${p.alertas && !p.silenciada ? ' alerta' : ''}" data-edit="pedidos:${p.id}"><span class="tx"><b>${esc(p.cliente)}</b><span>${ui.filtros.pedidos ? fc(p.fecha) + ' · ' : ''}${esc(p.comunidad)}${p.ruta ? ' · ' + esc(p.ruta) : ''}${p.repoLlevar ? ' · llevar ' + p.repoLlevar + ' repo' : ''}</span>${p.alertas ? `<em${p.silenciada ? ' class="rev"' : ''}>${p.silenciada ? '✓ Revisada · ' : ''}${esc(p.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg' : ''}</b>${entregoCargador(p) ? '<span class="tag ok">✓ Entregó cargador</span>' : tagEstado(p.estado)}</span></button>`,
     (ps, d) => ps.length ? `<div class="card"><div class="kv"><span>${ps.filter((p) => p.estado !== 'Cancelado').length} pedidos</span><b>${fmt0.format(ps.filter((p) => p.estado !== 'Cancelado' && !ENG.esLimpio(p.producto)).reduce((s, p) => s + N(p.cantidad), 0))} pollos</b></div>
       ${NUBE.estado().conectado ? `<div class="kv"><span>${(() => { const e = pedPub()[d]; const n = ps.filter((p) => p.estado !== 'Cancelado').length; const ent = ps.filter(entregoCargador).length;
-        return e ? (e.json === firmaPedidos(d) ? '✓ El cargador ya los tiene' : '↑ Hay cambios sin mandar') + (ent ? ` · ${ent} de ${n} entregados` : '') : 'Todavía no se mandan al cargador'; })()}</span></div>
-      <button class="btn dark full" data-act="mandarPedidos" data-f="${d}">📤 Mandar pedidos al cargador</button>` : ''}</div>` : '',
+        return e && e.json === firmaPedidos(d) ? '✓ El cargador ya los tiene' + (ent ? ` · ${ent} de ${n} entregados` : '') : `↑ Mandándolos al cargador… <button class="lnk" data-act="mandarPedidos" data-f="${d}">reintentar</button>`; })()}</span></div>` : ''}
+      <button class="btn dark full" data-act="imagenPedidos" data-f="${d}">🖼️ Imagen de los pedidos para WhatsApp</button></div>` : '',
     (ps, itemFn) => {
       const L = ps.slice().sort(ordenPedidos); const G = [];
       L.forEach((p) => { const r = (p.ruta || '').trim() || 'Sin ruta'; let g = G.find((x) => x.r === r); if (!g) G.push((g = { r, ps: [] })); g.ps.push(p); });
@@ -3349,6 +3349,48 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     clearTimeout(tPed);
     tPed = setTimeout(async () => { for (let i = -1; i <= 7; i++) await mandarPedidos(ENG.addDays(hoyISO(), i), false); }, 2500);
   }
+  /* imagen sencilla de los pedidos del día (tabla por ruta) para mandar por WhatsApp */
+  async function imagenPedidos(f) {
+    const L = listaPedidos(f); if (!L.length) return toast('No hay pedidos ese día');
+    const G = []; L.forEach((p) => { const r = (p.ruta || '').trim() || 'Sin ruta'; let g = G.find((x) => x.r === r); if (!g) G.push((g = { r, ps: [] })); g.ps.push(p); });
+    const W = 1080, M = 56, FILA = 66, font = (w, z) => `${w} ${z}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+    const cols = [{ t: 'Cliente', x: M + 24 }, { t: 'Localidad', x: M + 360 }, { t: 'Cant.', x: W - M - 150, der: true }, { t: 'Repo', x: W - M - 24, der: true }];
+    const alto = 250 + G.length * (96 + FILA) + L.length * FILA + 120;
+    const c = document.createElement('canvas'); c.width = W; c.height = alto; const x = c.getContext('2d');
+    const recorta = (txt, max) => { txt = String(txt || ''); if (x.measureText(txt).width <= max) return txt; while (txt.length > 1 && x.measureText(txt + '…').width > max) txt = txt.slice(0, -1); return txt + '…'; };
+    x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, alto);
+    x.fillStyle = '#111111'; x.fillRect(0, 0, W, 200);
+    const acento = getComputedStyle(document.documentElement).getPropertyValue('--yellow').trim() || '#FFC531';
+    x.fillStyle = acento; x.fillRect(0, 196, W, 8);
+    x.fillStyle = '#FFFFFF'; x.font = font(900, 64); x.fillText('Pedidos · ' + cap(fl(f)), M, 100);
+    const pz = L.filter((p) => !p.kg).reduce((t, p) => t + p.cantidad, 0), kg = L.filter((p) => p.kg).reduce((t, p) => t + p.cantidad, 0);
+    x.font = font(700, 32); x.fillStyle = '#CFCFCB'; x.fillText(`${L.length} pedidos · ${fmt0.format(pz)} pollos${kg ? ' · ' + fmt0.format(kg) + ' kg' : ''} · Pollos La Roca`, M, 158);
+    let y = 250;
+    G.forEach((g) => {
+      const gp = g.ps.filter((p) => !p.kg).reduce((t, p) => t + p.cantidad, 0);
+      x.fillStyle = '#111111'; x.font = font(900, 40); x.fillText(g.r.toUpperCase(), M, y + 34);
+      x.font = font(700, 30); x.fillStyle = '#5A5A56'; x.textAlign = 'right'; x.fillText(`${g.ps.length} ${g.ps.length === 1 ? 'pedido' : 'pedidos'}${gp ? ' · ' + gp + ' pollos' : ''}`, W - M, y + 34); x.textAlign = 'left';
+      y += 60; x.fillStyle = '#F1F0EC'; x.fillRect(M, y, W - 2 * M, FILA - 10);
+      x.font = font(800, 26); x.fillStyle = '#5A5A56';
+      cols.forEach((k) => { x.textAlign = k.der ? 'right' : 'left'; x.fillText(k.t, k.x, y + 38); }); x.textAlign = 'left';
+      y += FILA;
+      g.ps.forEach((p, i) => {
+        if (i % 2) { x.fillStyle = '#FAFAF8'; x.fillRect(M, y - 8, W - 2 * M, FILA); }
+        x.fillStyle = '#111111'; x.font = font(800, 32); x.fillText(recorta(p.cliente, cols[1].x - cols[0].x - 24), cols[0].x, y + 34);
+        x.font = font(600, 29); x.fillStyle = '#3A3A37'; x.fillText(recorta(p.comunidad, cols[2].x - 130 - cols[1].x), cols[1].x, y + 34);
+        x.textAlign = 'right'; x.fillStyle = '#111111'; x.font = font(900, 32); x.fillText(p.cantidad + (p.kg ? ' kg' : ''), cols[2].x, y + 34);
+        x.font = font(700, 30); x.fillText(p.repo ? String(p.repo) : '—', cols[3].x, y + 34); x.textAlign = 'left';
+        y += FILA;
+      });
+      y += 36;
+    });
+    x.font = font(600, 24); x.fillStyle = '#8A8A85'; x.fillText('Hecho con Oficina · ' + new Date().toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }), M, alto - 48);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+    const nombre = `Pedidos ${f}.png`; const file = new File([blob], nombre, { type: 'image/png' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Pedidos ' + fl(f) }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    toast('Imagen guardada en Descargas');
+  }
   // lo que el cargador ya marcó como entregado (no se carga a las ventas hasta que tú acomodes su hoja)
   function entregoCargador(p) {
     if (p.estado === 'Entregado' || p.estado === 'Cancelado') return false;
@@ -3520,6 +3562,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (a === 'traerCargador') return traerCargador();
     if (a === 'borrarDia') return borrarDia();
     if (a === 'mandarPedidos') return mandarPedidos(t.dataset.f, true);
+    if (a === 'imagenPedidos') return imagenPedidos(t.dataset.f);
     if (a === 'revisarUno') return revisarUno();
     if (a === 'revisarTodo') { const Dx = D(); Dx.config = Dx.config || {}; const antes = Dx.config.alertasHasta; Dx.config.alertasHasta = hoyISO(); guardar(); render(); return toast('Listo: lo de antes de hoy ya no te avisa', 'Deshacer', () => { if (antes) Dx.config.alertasHasta = antes; else delete Dx.config.alertasHasta; guardar(); render(); }); }
     if (a === 'mostrarAlertas') { delete D().config.alertasHasta; guardar(); render(); return; }
