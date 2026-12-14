@@ -487,6 +487,15 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 .ped .cant em{font-style:normal;font-size:13px;font-weight:900;padding:3px 10px;border-radius:999px;background:var(--yellow);color:var(--on-acc,#111)}
 .ped.ok{box-shadow:none;opacity:.75}
 .ped.man{box-shadow:none;cursor:default}
+.pedbloque{display:flex;flex-direction:column}
+.pedbloque summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;padding:12px 16px;border-radius:18px;background:var(--soft);font-size:16px;font-weight:900}
+.pedbloque summary::-webkit-details-marker{display:none}
+.pedbloque summary i{display:flex;transition:transform .2s;transform:rotate(90deg);font-style:normal}
+.pedbloque:not([open]) summary i{transform:rotate(0)}
+.pedbloque[open] summary{margin-bottom:8px}
+.pgrupo{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:6px 4px 0;padding-bottom:3px;border-bottom:2px solid var(--line)}
+.pgrupo b{font-size:14px;font-weight:900;letter-spacing:.4px;text-transform:uppercase}
+.pgrupo span{font-size:13px;font-weight:700;color:var(--muted)}
 .ped.ok .cant em{background:rgba(140,212,60,.25);color:inherit}
 .ped:active{transform:scale(.98)}
 </style>
@@ -993,7 +1002,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.13.1';
+  const VERSION = '2.14.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1137,12 +1146,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const pedsMan = esHoy && window.NUBEC ? NUBEC.pedidos(manana) : [];
     if (pedsMan.length) {
       const pz = pedsMan.filter(p => !p.kg).reduce((t, p) => t + (+p.cantidad || 0), 0);
-      h += `<h2 class="h2">Pedidos para mañana · ${pedsMan.length}${pz ? ' · ' + pz + ' pollos' : ''}</h2><div class="peds">` + pedsMan.map(p => `<div class="ped man"><span class="tx"><b>${esc(p.cliente)}</b><span>${esc([p.comunidad, p.ruta].filter(Boolean).join(' · '))}${p.repo ? ' · llevar ' + p.repo + ' repo' : ''}${p.notas ? ' · ' + esc(p.notas) : ''}</span></span><span class="cant"><b>${p.cantidad}${p.kg ? ' kg' : ''}</b></span></div>`).join('') + '</div>';
+      h += bloquePedidos(pedsMan, `Pedidos para mañana · ${pedsMan.length}${pz ? ' · ' + pz + ' pollos' : ''}`, 'man', false);
     }
     if (peds.length) {
       const hechos = peds.filter(p => filaDePedido(p)).length;
-      h += `<h2 class="h2">Pedidos · ${hechos} de ${peds.length} entregados</h2><div class="peds">` + peds.map(p => { const f = filaDePedido(p);
-        return `<button type="button" class="ped${f ? ' ok' : ''}" data-act="pedido" data-id="${esc(p.id)}"><span class="tx"><b>${esc(p.cliente)}</b><span>${esc([p.comunidad, p.ruta].filter(Boolean).join(' · '))}${p.repo ? ' · llevar ' + p.repo + ' repo' : ''}${p.notas ? ' · ' + esc(p.notas) : ''}</span></span><span class="cant"><b>${p.cantidad}${p.kg ? ' kg' : ''}</b><em>${f ? '✓ Entregado' : 'Entregar ›'}</em></span></button>`; }).join('') + '</div>';
+      h += bloquePedidos(peds, `Pedidos de hoy · ${hechos} de ${peds.length} entregados`, 'hoy', true);
     }
     h += `<div class="search">${ic.search}<label for="q" class="sr">Buscar cliente</label><input class="in" id="q" placeholder="¿A quién le vendiste?" autocomplete="off" autocapitalize="words" enterkeyhint="search" value="${esc(q)}"></div><div class="sugs" id="sugs">${sugsHtml()}</div>`;
     const rs = rutas();
@@ -1364,6 +1372,22 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       };
       pintar();
     });
+  }
+  function ordenPedidos(a, b) {
+    const nr = x => { const m = String(x.ruta || '').match(/\d+/); return m ? +m[0] : (x.ruta ? 500 : 999); };
+    return nr(a) - nr(b) || String(a.ruta || '').localeCompare(String(b.ruta || ''), 'es') || String(a.comunidad || '').localeCompare(String(b.comunidad || ''), 'es', { sensitivity: 'base' }) || String(a.cliente).localeCompare(String(b.cliente), 'es');
+  }
+  // lista de pedidos agrupada por ruta; se abre y se cierra tocando el título
+  function bloquePedidos(lista, titulo, clave, activos) {
+    const L = lista.slice().sort(ordenPedidos), G = [];
+    L.forEach(p => { const r = (p.ruta || '').trim() || 'Sin ruta'; let g = G.find(x => x.r === r); if (!g) G.push(g = { r, ps: [] }); g.ps.push(p); });
+    const abierto = ls.get('rvr:pedAbierto:' + clave, true);
+    const fila = p => { const f = activos ? filaDePedido(p) : null; const det = `<span class="tx"><b>${esc(p.cliente)}</b><span>${esc(p.comunidad || '')}${p.repo ? ' · llevar ' + p.repo + ' repo' : ''}${p.notas ? ' · ' + esc(p.notas) : ''}</span></span>`;
+      return activos ? `<button type="button" class="ped${f ? ' ok' : ''}" data-act="pedido" data-id="${esc(p.id)}">${det}<span class="cant"><b>${p.cantidad}${p.kg ? ' kg' : ''}</b><em>${f ? '✓ Entregado' : 'Entregar ›'}</em></span></button>`
+        : `<div class="ped man">${det}<span class="cant"><b>${p.cantidad}${p.kg ? ' kg' : ''}</b></span></div>`; };
+    return `<details class="pedbloque" data-clave="${clave}"${abierto ? ' open' : ''}><summary><span>${titulo}</span><i aria-hidden="true">${ic.chev || '›'}</i></summary><div class="peds">` +
+      G.map(g => { const pz = g.ps.filter(p => !p.kg).reduce((t, p) => t + (+p.cantidad || 0), 0); const ok = activos ? g.ps.filter(p => filaDePedido(p)).length : 0;
+        return `<div class="pgrupo"><b>${esc(g.r)}</b><span>${activos ? ok + ' de ' : ''}${g.ps.length} ${g.ps.length === 1 ? 'pedido' : 'pedidos'}${pz ? ' · ' + pz + ' pollos' : ''}</span></div>` + g.ps.map(fila).join(''); }).join('') + '</div></details>';
   }
   function filaDePedido(p) { return hoja.filas.find(r => r.pedido === p.id); }
   function entregarPedido(id) {
@@ -1625,6 +1649,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (t.dataset.bind === 'chofer') { hoja.chofer = t.value; ls.set(K.chofer, t.value.trim()); tocar(); }
   });
   document.addEventListener('click', e => { const b = e.target.closest('[data-ver]'); if (!b) return; const i = $('#nClave'); const ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver'; });
+  document.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('pedbloque')) ls.set('rvr:pedAbierto:' + d.dataset.clave, d.open); }, true);
   document.addEventListener('submit', e => {
     if (e.target.id === 'fNube') {
       e.preventDefault();
