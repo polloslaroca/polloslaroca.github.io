@@ -487,6 +487,9 @@ body,.card,.it,.tile,.btn,.in,.search,.chip,.sheet,.tabs,.hero{transition:backgr
 .cday.hoy{box-shadow:inset 0 0 0 2.5px var(--ink)}
 .cday.fut{opacity:.35;pointer-events:none}
 .cday:active{transform:scale(.92)}
+.grupo{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:10px 4px 0;padding-bottom:4px;border-bottom:2px solid var(--line)}
+.grupo b{font-size:15px;font-weight:900;letter-spacing:.3px;text-transform:uppercase}
+.grupo span{font-size:13.5px;font-weight:700;color:var(--muted)}
 
 </style>
 </head>
@@ -2001,7 +2004,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '1.14.0';
+  const VERSION = '1.15.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2467,7 +2470,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   };
 
   /* listas con fecha */
-  function listaFecha(tipo, defecto, itemFn, resumenFn) {
+  function listaFecha(tipo, defecto, itemFn, resumenFn, agrupar) {
     const fil = ui.filtros[tipo];
     const d = ui.fechas[tipo] || defecto; ui.fechas[tipo] = d;
     let items = R[tipo].filter((x) => x.fecha === d);
@@ -2479,7 +2482,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       ${fil ? `<div class="row"><b style="font-size:16px">${tituloLista}</b><button class="btn sm soft" style="flex:none" data-fil="${tipo}:">Ver por día</button></div>` : dnav(tipo, d)}
       ${!fil && nAl ? `<button class="note red" style="border:0;text-align:left" data-fil="${tipo}:${tipo === 'pedidos' ? 'problemas' : 'alertas'}">${nAl} con alertas en el mes · ver</button>` : ''}
       ${!fil && resumenFn ? resumenFn(items, d) : ''}
-      ${items.length ? items.map(itemFn).join('') : `<div class="empty">Nada capturado ${fil ? '' : 'este día'}.</div>`}
+      ${items.length ? (!fil && agrupar ? agrupar(items, itemFn) : items.map(itemFn).join('')) : `<div class="empty">Nada capturado ${fil ? '' : 'este día'}.</div>`}
       </main><button class="fab" data-nuevo="${tipo}"><b>+</b> ${cap(COL[tipo].uno)}</button>`;
   }
   H.ventas = () => listaFecha('ventas', fechaDefecto(), (v) => `<button class="it${v.alertas && !v.silenciada ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${esc(v.cliente)}</b><span>${ui.filtros.ventas ? fc(v.fecha) + ' · ' : ''}${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg limpio' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}</span>${v.alertas ? `<em${v.silenciada ? ' class="rev"' : ''}>${v.silenciada ? '✓ Revisada · ' : ''}${esc(v.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(v.total)}</b>${v.pago === 'Crédito' || v.pago === 'Parcial' ? `<span class="tag red">${v.pago}${v.debe ? ' · ' + $$(v.debe) : ''}</span>` : ''}</span></button>`,
@@ -2488,7 +2491,18 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     (ps, d) => ps.length ? `<div class="card"><div class="kv"><span>${ps.filter((p) => p.estado !== 'Cancelado').length} pedidos</span><b>${fmt0.format(ps.filter((p) => p.estado !== 'Cancelado' && !ENG.esLimpio(p.producto)).reduce((s, p) => s + N(p.cantidad), 0))} pollos</b></div>
       ${NUBE.estado().conectado ? `<div class="kv"><span>${(() => { const e = pedPub()[d]; const n = ps.filter((p) => p.estado !== 'Cancelado').length; const ent = ps.filter(entregoCargador).length;
         return e ? (e.json === firmaPedidos(d) ? '✓ El cargador ya los tiene' : '↑ Hay cambios sin mandar') + (ent ? ` · ${ent} de ${n} entregados` : '') : 'Todavía no se mandan al cargador'; })()}</span></div>
-      <button class="btn dark full" data-act="mandarPedidos" data-f="${d}">📤 Mandar pedidos al cargador</button>` : ''}</div>` : '');
+      <button class="btn dark full" data-act="mandarPedidos" data-f="${d}">📤 Mandar pedidos al cargador</button>` : ''}</div>` : '',
+    (ps, itemFn) => {
+      const L = ps.slice().sort(ordenPedidos); const G = [];
+      L.forEach((p) => { const r = (p.ruta || '').trim() || 'Sin ruta'; let g = G.find((x) => x.r === r); if (!g) G.push((g = { r, ps: [] })); g.ps.push(p); });
+      return G.map((g) => { const act = g.ps.filter((p) => p.estado !== 'Cancelado'); const pz = act.filter((p) => !ENG.esLimpio(p.producto)).reduce((t, p) => t + N(p.cantidad), 0);
+        return `<div class="grupo"><b>${esc(g.r)}</b><span>${act.length} ${act.length === 1 ? 'pedido' : 'pedidos'}${pz ? ' · ' + fmt0.format(pz) + ' pollos' : ''}</span></div>` + g.ps.map(itemFn).join(''); }).join('');
+    });
+  // pedidos en orden de recorrido: por ruta (RUTA 1, 2, 3…) y dentro por localidad
+  function ordenPedidos(a, b) {
+    const nr = (x) => { const m = String(x.ruta || '').match(/\d+/); return m ? +m[0] : (x.ruta ? 500 : 999); };
+    return nr(a) - nr(b) || String(a.ruta || '').localeCompare(String(b.ruta || ''), 'es') || String(a.comunidad || '').localeCompare(String(b.comunidad || ''), 'es', { sensitivity: 'base' }) || String(a.cliente).localeCompare(String(b.cliente), 'es');
+  }
   H.gastos = () => listaFecha('gastos', fechaDefecto(), (g) => `<button class="it${g.alertas && !g.silenciada ? ' alerta' : ''}" data-edit="gastos:${g.id}"><span class="tx"><b>${esc(g.categoria || 'Sin categoría')}</b><span>${ui.filtros.gastos ? fc(g.fecha) + ' · ' : ''}${esc(g.descripcion || g.notas || g.metodo || '')}</span>${g.alertas ? `<em${g.silenciada ? ' class="rev"' : ''}>${g.silenciada ? '✓ Revisada · ' : ''}${esc(g.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(g.importe)}</b></span></button>`,
     (gs) => gs.length ? `<div class="card"><div class="kv"><span>Total del día</span><b>${$$(gs.reduce((s, g) => s + N(g.importe), 0))}</b></div></div>` : '');
 
@@ -3317,7 +3331,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   const PUBPED = 'pollos-oficina-pedidos-mandados';
   const pedPub = () => { try { return JSON.parse(localStorage.getItem(PUBPED) || '{}'); } catch (e) { return {}; } };
   function listaPedidos(f) {
-    return R.pedidos.filter((p) => p.fecha === f && p.estado !== 'Cancelado').map((p) => ({ id: p.id, cliente: p.cliente, comunidad: p.comunidad === 'No registrado' ? '' : p.comunidad, ruta: p.ruta || '', cantidad: N(p.cantidad), kg: ENG.esLimpio(p.producto), producto: p.producto || '', repo: p.repoLlevar || 0, notas: p.notas || '' }));
+    return R.pedidos.filter((p) => p.fecha === f && p.estado !== 'Cancelado').sort(ordenPedidos).map((p) => ({ id: p.id, cliente: p.cliente, comunidad: p.comunidad === 'No registrado' ? '' : p.comunidad, ruta: p.ruta || '', cantidad: N(p.cantidad), kg: ENG.esLimpio(p.producto), producto: p.producto || '', repo: p.repoLlevar || 0, notas: p.notas || '' }));
   }
   const firmaPedidos = (f) => JSON.stringify(listaPedidos(f));
   async function mandarPedidos(f, avisar) {
