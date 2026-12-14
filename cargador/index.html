@@ -486,6 +486,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 .ped .cant b{font-size:20px;font-weight:900}
 .ped .cant em{font-style:normal;font-size:13px;font-weight:900;padding:3px 10px;border-radius:999px;background:var(--yellow);color:var(--on-acc,#111)}
 .ped.ok{box-shadow:none;opacity:.75}
+.ped.man{box-shadow:none;cursor:default}
 .ped.ok .cant em{background:rgba(140,212,60,.25);color:inherit}
 .ped:active{transform:scale(.98)}
 </style>
@@ -992,7 +993,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '2.13.0';
+  const VERSION = '2.13.1';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1132,6 +1133,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     h += `<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">${ic.x}</button></div>`;
     if (window.NUBEC && !NUBEC.estado().activa && !NUBEC.esperando() && esHoy) h += `<div class="note">${ic.info}<span>Conecta la app con Pollos La Roca para que tus hojas lleguen solas, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>`;
     const peds = window.NUBEC ? NUBEC.pedidos(hoja.fecha) : [];
+    const manana = (() => { const d = new Date(hoja.fecha + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    const pedsMan = esHoy && window.NUBEC ? NUBEC.pedidos(manana) : [];
+    if (pedsMan.length) {
+      const pz = pedsMan.filter(p => !p.kg).reduce((t, p) => t + (+p.cantidad || 0), 0);
+      h += `<h2 class="h2">Pedidos para mañana · ${pedsMan.length}${pz ? ' · ' + pz + ' pollos' : ''}</h2><div class="peds">` + pedsMan.map(p => `<div class="ped man"><span class="tx"><b>${esc(p.cliente)}</b><span>${esc([p.comunidad, p.ruta].filter(Boolean).join(' · '))}${p.repo ? ' · llevar ' + p.repo + ' repo' : ''}${p.notas ? ' · ' + esc(p.notas) : ''}</span></span><span class="cant"><b>${p.cantidad}${p.kg ? ' kg' : ''}</b></span></div>`).join('') + '</div>';
+    }
     if (peds.length) {
       const hechos = peds.filter(p => filaDePedido(p)).length;
       h += `<h2 class="h2">Pedidos · ${hechos} de ${peds.length} entregados</h2><div class="peds">` + peds.map(p => { const f = filaDePedido(p);
@@ -1679,7 +1686,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (vistaGuardada.fecha && vistaGuardada.fecha !== hoy() && ls.get(K.dias, []).includes(vistaGuardada.fecha)) cargarHoja(vistaGuardada.fecha);
   }
   let activaAntes = window.NUBEC ? NUBEC.estado().activa : false;
-  if (window.NUBEC) NUBEC.alPedidos((f) => { if (f === hoja.fecha && tab === 'inicio' && ultimaVista !== 'entrar' && !document.querySelector('.sheet') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { const y = window.scrollY; render(); window.scrollTo(0, y); } });
+  if (window.NUBEC) NUBEC.alPedidos((f) => { if (tab === 'inicio' && ultimaVista !== 'entrar' && !document.querySelector('.sheet') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { const y = window.scrollY; render(); window.scrollTo(0, y); } });
   if (window.NUBEC) NUBEC.init(() => { const ac = NUBEC.estado().activa; if (ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar') || ac !== activaAntes) { activaAntes = ac; render(); } else pintarNube(); });
   render();
   if (vistaGuardada && vistaGuardada.y) requestAnimationFrame(() => window.scrollTo(0, vistaGuardada.y));
