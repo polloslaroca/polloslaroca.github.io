@@ -399,6 +399,25 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 .nubeerr{color:var(--red);font-weight:800;font-size:14px}
 .muted2{font-size:14px;font-weight:600;color:var(--muted);margin:0;line-height:1.4}
 .note.verde{background:rgba(140,212,60,.2);color:inherit}
+/* ===== v3: menú lateral y botones grandes ===== */
+:root{--navh:0px}
+.cab{background:var(--hero);color:#fff;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 16px;display:flex;flex-direction:column;gap:12px;border-radius:0 0 26px 26px}
+.cab .fila{display:flex;align-items:center;gap:12px}.cab .tx{flex:1;min-width:0}
+.cab h1{margin:0;font-size:23px;font-weight:900;line-height:1.12}.cab p{margin:3px 0 0;font-size:15px;font-weight:600;color:#CFCFCA}
+.mbtn{width:52px;height:52px;border-radius:16px;border:0;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center;flex:none}
+.cab .quedia{margin:0}
+.cab .search .in{border-color:#fff}
+.cab .search svg{color:var(--ink)}
+.dock.dos .btn{width:auto;padding:0 22px}
+.in[type=time]{padding:0 8px;font-size:17px}
+.cajonv{position:fixed;inset:0;background:rgba(17,17,17,.6);display:flex;z-index:30}
+.cajon{zoom:var(--z);width:300px;max-width:84%;background:var(--bg);color:var(--ink);border-radius:0 26px 26px 0;padding:calc(20px + env(safe-area-inset-top,0px)) 14px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px;overflow-y:auto}
+.cajon>*{flex:none}.cajon h2{margin:0 10px;font-size:25px;font-weight:900}.cajon>p{margin:0 10px 10px;font-weight:600;color:var(--muted)}
+.cajon button{border:0;background:transparent;border-radius:18px;min-height:64px;padding:8px 14px;text-align:left;color:var(--ink)}
+.cajon button b{display:block;font-size:19px;font-weight:800}.cajon button span{font-size:15px;font-weight:600;color:var(--muted)}
+.cajon button[aria-current="page"]{background:var(--yellow-soft)}
+.cajon .pie{margin-top:auto;border:2px solid var(--ink);text-align:center;min-height:56px;font-weight:800;font-size:17px}
+.cajonv .cx{flex:1;border:0;background:transparent;color:#fff;display:flex;justify-content:center;padding:26px 0 0}
 </style>
 <script>
 /* Configuración: modo claro/oscuro, color, tamaño y tipo de letra. Se guarda solo en este teléfono. */
@@ -416,15 +435,15 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     redonda:{n:'Redondita', f:"'Nunito','Segoe UI',Roboto,system-ui,-apple-system,sans-serif", url:'https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap'},
     clasica:{n:'Clásica', f:"system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"}
   };
-  var SIZES = {normal:{n:'Normal', z:1, px:16}, grande:{n:'Grande', z:1.12, px:19}, extra:{n:'Extra grande', z:1.25, px:22}};
-  var MODOS = {claro:{n:'Claro', e:'☀️'}, oscuro:{n:'Oscuro', e:'🌙'}, auto:{n:'Automático', e:'📱'}};
+  var SIZES = {normal:{n:'Normal', z:1, px:16}, grande:{n:'Grande', z:1.12, px:19}, extra:{n:'Muy grande', z:1.25, px:22}};
+  var MODOS = {claro:{n:'Clara', e:'☀️'}, oscuro:{n:'Oscura', e:'🌙'}, auto:{n:'Como el teléfono', e:'📱'}};
   var ESTILOS = {clasico:{n:'Clásico', e:'⬜'}, cristal:{n:'Cristal', e:'💧'}};
   var DEF = {estilo:'clasico', modo:'claro', color:'amarillo', tam:'normal', letra:'moderna'};
   var LISTAS = {estilo:ESTILOS, modo:MODOS, color:ACC, tam:SIZES, letra:FONTS};
   var mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
   function get(){
     var a = {}; try { a = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){}
-    var r = {}; for(var k in DEF) r[k] = (a[k] && LISTAS[k][a[k]]) ? a[k] : DEF[k];
+    var r = {}; for(var k in DEF) r[k] = ((k === 'tam' || k === 'modo') && a[k] && LISTAS[k][a[k]]) ? a[k] : DEF[k]; // solo se eligen letra y pantalla
     return r;
   }
   function oscuro(a){ return a.modo === 'oscuro' || (a.modo === 'auto' && !!(mq && mq.matches)); }
@@ -449,16 +468,10 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function grupo(t, k, cls, items){ return '<div class="card"><h2 id="aj-' + k + '">' + t + '</h2><div class="opts ' + cls + '" role="radiogroup" aria-labelledby="aj-' + k + '">' + items + '</div></div>'; }
   function html(){
     var a = get(), h = '', k;
-    var e = ''; for(k in ESTILOS) e += opt('estilo', k, a.estilo, '<b class="emo" aria-hidden="true">' + ESTILOS[k].e + '</b><span>' + ESTILOS[k].n + '</span>');
-    h += grupo('Estilo', 'estilo', 'o2', e);
-    var m = ''; for(k in MODOS) m += opt('modo', k, a.modo, '<b class="emo" aria-hidden="true">' + MODOS[k].e + '</b><span>' + MODOS[k].n + '</span>');
-    h += grupo('Modo', 'modo', 'o3', m);
-    var c = ''; for(k in ACC) c += opt('color', k, a.color, '<i style="background:' + ACC[k].c + '"></i><span>' + ACC[k].n + '</span>', 'sw');
-    h += grupo('Color de resalte', 'color', '', c) ;
     var t = ''; for(k in SIZES) t += opt('tam', k, a.tam, '<b style="font-size:' + SIZES[k].px + 'px">Aa</b><span>' + SIZES[k].n + '</span>');
     h += grupo('Tamaño de letra', 'tam', 'o3', t);
-    var f = ''; for(k in FONTS) f += opt('letra', k, a.letra, '<b style="font-size:22px">Aa</b><span>' + FONTS[k].n + '</span>', '', 'font-family:' + FONTS[k].f.replace(/"/g, '&quot;'));
-    h += grupo('Tipo de letra', 'letra', 'o3', f);
+    var m = ''; for(k in MODOS) m += opt('modo', k, a.modo, '<b class="emo" aria-hidden="true">' + MODOS[k].e + '</b><span>' + MODOS[k].n + '</span>');
+    h += grupo('Pantalla', 'modo', 'o3', m);
     return h;
   }
   var IC = {
@@ -477,7 +490,20 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   /* animación corta al cambiar de pantalla: c = 'anim-tab' | 'anim-der' | 'anim-izq' */
   var tAnim;
   function animar(el, c){ if(!el || !c) return; el.classList.remove('anim-tab','anim-der','anim-izq'); el.classList.add(c); clearTimeout(tAnim); tAnim = setTimeout(function(){ el.classList.remove(c); }, 300); }
-  window.PLR = {get:get, set:set, apply:apply, html:html, nav:nav, animar:animar};
+  /* menú lateral: d = {titulo, sub, items:[[valor, texto, detalle]], cur, pie:[valor, texto]}; fn(valor) */
+  function menu(d, fn){
+    var v = document.createElement('div'), h = '', prev = document.activeElement; v.className = 'cajonv';
+    d.items.forEach(function(i){ h += '<button type="button" data-m="' + i[0] + '"' + (i[0] === d.cur ? ' aria-current="page"' : '') + '><b>' + i[1] + '</b><span>' + i[2] + '</span></button>'; });
+    v.innerHTML = '<nav class="cajon" aria-label="Menú"><h2></h2><p>' + d.sub + '</p>' + h + '<button type="button" class="pie" data-m="' + d.pie[0] + '">' + d.pie[1] + '</button></nav><button type="button" class="cx" data-m="" aria-label="Cerrar menú"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+    v.querySelector('h2').textContent = d.titulo;
+    function fin(x){ document.removeEventListener('keydown', esc); v.remove(); if(x) fn(x); else if(prev && prev.focus) prev.focus({preventScroll:true}); }
+    function esc(e){ if(e.key === 'Escape') fin(''); }
+    v.addEventListener('click', function(e){ var b = e.target.closest('[data-m]'); if(b) fin(b.getAttribute('data-m')); });
+    document.addEventListener('keydown', esc); document.body.appendChild(v); v.querySelector('button').focus();
+  }
+  var BTN_MENU = '<button type="button" class="mbtn" data-act="menu" aria-label="Abrir menú"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>';
+  function cab(t, s, extra, abajo){ return '<div class="cab"><div class="fila">' + BTN_MENU + '<div class="tx"><h1>' + t + '</h1>' + (s ? '<p>' + s + '</p>' : '') + '</div>' + (extra || '') + '</div>' + (abajo || '') + '</div>'; }
+  window.PLR = {get:get, set:set, apply:apply, html:html, nav:nav, animar:animar, menu:menu, cab:cab};
   apply();
 })();
 </script>
@@ -489,7 +515,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '2.13.0';
+  var VERSION = '3.0.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
@@ -743,8 +769,25 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     return st;
   }
 
+  /* los seis datos de siempre, juntos en cuatro bloques y en el orden del día */
+  function bloques(){
+    var p = {}; pasos().forEach(function(s){ p[s.id] = s; });
+    var B = [{id:'antes', t:'Antes de salir', d:'Hora, kilometraje, gasolina y pollos', de:['salida','inv']}, {id:'regresar', t:'Al regresar', d:'Kilometraje, vendidos y los que quedan', de:['reg','invFin']},
+      {id:'acts', t:'Actividades', d:'Agua, bebederos, comida y limpieza', de:['acts']}, {id:'gastos', t:'Gastos', d:'Gasolina, comida y si pasó algo', de:['gastos']}];
+    var vacio = {salida:!(S.salida || S.kmIni !== '' || S.gasIni !== ''), inv:!(S.llego || S.danados || S.muertos), reg:!(S.regreso || S.kmFin !== '' || S.gasFin !== ''), invFin:S.vendidos === '', acts:S.acts.every(function(a){ return !a.d; }), gastos:!(totalGastos() || S.notas)};
+    var sig = false;
+    B.forEach(function(b){
+      b.ok = b.de.every(function(k){ return p[k].ok; }); b.empezado = b.de.some(function(k){ return !vacio[k]; });
+      if(b.id === 'acts' && b.empezado && !b.ok) b.d = p.acts.d;
+      else if(b.ok && b.id === 'antes') b.d = 'Llevas ' + fmtNum(invHay()) + ' pollos para repartir'; else if(b.ok && b.id === 'regresar') b.d = fmtNum(ent(S.vendidos)) + ' vendidos, quedan ' + fmtNum(invQuedan()); else if(b.ok) b.d = b.id === 'gastos' ? p.gastos.d : 'Todas hechas';
+      b.state = b.ok ? 'done' : (!sig ? 'now' : 'todo'); if(!b.ok) sig = true;
+      b.tag = b.ok ? 'Listo' : b.empezado ? 'Incompleto' : b.state === 'now' ? 'Sigue' : 'Falta';
+    });
+    return B;
+  }
+
   /* ---------- piezas de pantalla ---------- */
-  function sub(k, t, atras){ return '<div class="sub"><button type="button" class="back" ' + (atras ? 'data-act="tab" data-v="' + atras + '" aria-label="Volver al historial"' : 'data-act="home" aria-label="Volver al inicio"') + '>' + ic.back + '</button><div><div class="k">' + k + '</div><h1>' + t + '</h1></div></div>'; }
+  function sub(k, t, atras){ return '<div class="sub"><button type="button" class="back" ' + (atras ? 'data-act="tab" data-v="' + atras + '" aria-label="Volver a días anteriores"' : 'data-act="home" aria-label="Volver al inicio"') + '>' + ic.back + '</button><div><div class="k">' + k + '</div><h1>' + t + '</h1></div></div>'; }
   function dockOk(txt){ return '<div class="dock"><button type="button" class="btn dark" data-act="home">' + ic.ok + (txt || 'Listo, guardar') + '</button></div>'; }
   function counter(k, t, d, red){
     return '<div class="card' + (red ? ' redcard' : '') + '"><div class="counter"><label class="tx" for="c_' + k + '"><b>' + t + '</b><span>' + d + '</span></label>' +
@@ -773,36 +816,26 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       (actual ? '<button type="button" class="btn ghost" data-act="cancelName">Cancelar</button>' : '') + '</form></div>';
   }
   function vHome(){
-    var nombre = lsGet(NOMBRE), st = pasos(), done = st.filter(function(s){ return s.ok; }).length, pct = Math.round(done / st.length * 100);
-    var h = '<div class="hero"><div class="top"><span class="brand">Pollos La Roca · Chofer</span><span data-nube>' + chipNube() + '</span><span class="pill"><i></i><span id="pillTxt">' + (guardadoOk ? 'Guardado' : 'Sin guardar') + '</span></span></div>' +
-      '<div><h1>¡' + saludo() + ', ' + esc(nombre) + '!</h1><p>Reporte del ' + fechaLarga(S.fecha).toLowerCase() + '</p></div>' +
-      '<div class="quedia" role="group" aria-label="¿De qué día es el reporte?"><button type="button" data-act="diaAyer" aria-pressed="' + (S.fecha === ayerISO()) + '">Ayer</button><button type="button" data-act="diaHoy" aria-pressed="' + (S.fecha === todayISO()) + '">Hoy</button></div>' +
-      '<div class="bar"><div class="t"><span>Llevas ' + done + ' de ' + st.length + ' pasos</span><span>' + pct + '%</span></div><div class="track"><div class="fill" style="width:' + pct + '%"></div></div></div></div><main>';
+    var B = bloques(), faltan = B.filter(function(b){ return !b.ok; }).length, hoy = S.fecha === todayISO();
+    var h = PLR.cab('Mi día', fechaLarga(S.fecha), '<span data-nube>' + chipNube() + '</span>', '<div class="quedia" role="group" aria-label="¿De qué día es el reporte?"><button type="button" data-act="diaAyer" aria-pressed="' + (S.fecha === ayerISO()) + '">Ayer</button><button type="button" data-act="diaHoy" aria-pressed="' + hoy + '">Hoy</button></div>') + '<main>';
+    if(!guardadoOk) h += '<div class="note red">' + ic.info + '<span>El teléfono no está guardando. Manda tu PDF antes de cerrar.</span></div>';
     if(preguntaAyer) h += '<div class="card"><h2>¿Lo que ya anotaste es de ayer?</h2><button type="button" class="btn dark" data-act="ayerPasar">Sí, pasarlo a ayer</button><button type="button" class="btn ghost" data-act="ayerNueva">No, abrir ayer en blanco</button><button type="button" class="btn ghost" data-act="ayerNo">Cancelar</button></div>';
     if(S.corrigiendo) h += '<div class="note red">' + ic.info + '<span>Este reporte es de <b>ayer, ' + fmtDate(S.fecha) + '</b>. Mándalo y luego toca <b>Hoy</b>: se guarda solo.' + (S.pasada ? ' <button type="button" class="lnkb" data-act="pasarAHoy">Era de hoy, regresarlo</button>' : '') + '</span></div>';
-    else if(S.fecha !== todayISO()) h += '<div class="note red">' + ic.info + '<span>Estos datos son del <b>' + fmtDate(S.fecha) + '</b>. Si ya es otro día, toca <b>Empezar día nuevo</b> abajo.</span></div>';
+    else if(!hoy) h += '<div class="note red">' + ic.info + '<span>Estos datos son del <b>' + fmtDate(S.fecha) + '</b>. Si ya es otro día, toca <b>Hoy</b>.</span></div>';
     h += '<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">' + ic.x + '</button></div>';
-    if(window.NUBEC && NUBEC.estado().activa && S.enviadaNube) h += '<div class="note verde">' + ic.ok + '<span><b>Día enviado a Pollos La Roca</b> a las ' + new Date(S.enviadaNube).toLocaleTimeString('es-MX', {hour:'numeric', minute:'2-digit'}) + '. Si cambias algo, vuelve a enviarlo.</span></div>';
-    else if(window.NUBEC && !NUBEC.estado().activa && !NUBEC.esperando() && !S.corrigiendo) h += '<div class="note">' + ic.info + '<span>Conecta la app con Pollos La Roca para que tu día llegue solo, sin mandar PDF. <button type="button" data-act="irNube" style="border:0;background:transparent;font-weight:900;text-decoration:underline;color:inherit;padding:0;font-size:inherit">Conectar</button></span></div>';
-    h += '<h2 class="h2">Tu día, paso a paso</h2>';
-    st.forEach(function(s,i){
-      h += '<button type="button" class="step ' + s.state + '" data-act="go" data-v="' + s.id + '"><span class="n">' + (s.ok ? ic.ok : (i+1)) + '</span><span class="tx"><b>' + s.t + '</b><span>' + esc(s.d) + '</span></span><span class="tag">' + (s.ok ? 'Listo' : s.state === 'now' ? 'Ahora' : 'Falta') + '</span></button>';
-    });
-    h += S.corrigiendo ? '<button type="button" class="btn ghost" data-act="terminarCorr" style="margin-top:10px">Guardar y volver a hoy</button>' : '<button type="button" class="btn redl" data-act="nuevoDia" style="margin-top:10px">Empezar día nuevo (guarda esta hoja)</button>';
-    h += '</main>';
-    h += '<div class="dock"><button type="button" class="btn ' + (done === st.length ? 'yel' : 'dark') + '" data-act="go" data-v="enviar">' + ic.send + 'Terminar y enviar el día</button></div>';
-    return h;
+    B.forEach(function(b){ h += '<button type="button" class="step ' + b.state + '" style="min-height:104px" data-act="go" data-v="' + b.id + '"><span class="tx"><b style="font-size:22px;font-weight:900">' + b.t + '</b><span style="white-space:normal;font-size:15.5px">' + esc(b.d) + '</span></span><span class="tag">' + b.tag + '</span></button>'; });
+    if(S.corrigiendo) h += '<button type="button" class="btn ghost" data-act="terminarCorr">Guardar y volver a hoy</button>';
+    return h + '</main><div class="dock"><p class="hint" style="text-align:center;margin:0;font-size:15px">' + (faltan ? (faltan === 1 ? 'Te falta 1 cosa' : 'Te faltan ' + faltan + ' cosas') : 'Ya está todo') + '</p><button type="button" class="btn ' + (faltan ? 'dark' : 'yel') + '" data-act="go" data-v="enviar">' + ic.send + 'Terminar el día</button></div>';
   }
-  function vSalida(){
-    return sub('Paso 1 de 6','Salida') + '<main><div class="card"><div class="grid2">' +
+  function vAntes(){
+    return sub('Lo llenas antes de irte','Antes de salir') + '<main><h2 class="h2">El camión</h2><div class="card"><div class="grid2">' +
       '<label class="f" for="salida">Hora de salida<input class="in" type="time" id="salida" data-k="salida" value="' + esc(S.salida) + '"></label>' +
       '<label class="f" for="kmIni">Kilometraje<input class="in" id="kmIni" data-k="kmIni" inputmode="numeric" placeholder="Ej. 123607" value="' + esc(S.kmIni) + '"></label></div>' +
-      gasBar('gasIni', 'Gasolina al salir') + '</div></main>' + dockOk();
+      gasBar('gasIni', 'Gasolina al salir') + '</div><h2 class="h2">Los pollos</h2>' + vInv();
   }
   function vInv(){
     var hs = hist(), ult = hs.length ? hs[hs.length-1] : null;
-    var h = sub('Paso 2 de 6','Inventario inicial') + '<main>' +
-      '<div class="card"><label class="f" for="ayer" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">¿Cuántos pollos quedaban ayer?</span>' +
+    var h = '<div class="card"><label class="f" for="ayer" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">¿Cuántos pollos quedaban ayer?</span>' +
       (ult && S.ayer !== '' ? 'Lo puso la app con lo que quedó el ' + fmtDate(ult.fecha) + '. Si no es así, corrígelo.' : 'Escribe cuántos quedaron al terminar el día anterior.') +
       '<input class="in big" id="ayer" data-k="ayer" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.ayer) + '"></label></div>' +
       '<div class="card"><h2>¿Llegó camión hoy?</h2><div class="choice yesno" role="radiogroup" aria-label="¿Llegó camión hoy?">' +
@@ -815,9 +848,9 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
         '<div data-out="llegaron">' + llegaronHtml() + '</div>';
     }
     h += '</div>' + counter('danados', 'Pollos con detalle o dañados', 'Golpeados, lastimados o enfermos', false) +
-      counter('muertos', 'Pollos muertos antes de salir', 'Los que se mueren aquí. Los del camino van en Inventario final', true) +
+      counter('muertos', 'Pollos muertos antes de salir', 'Los que se mueren aquí. Los del camino van en Al regresar', true) +
       '<div class="total" data-out="hayBox"' + (S.llego ? '' : ' hidden') + '><span>Hay para repartir hoy</span><b data-out="hay">' + fmtNum(invHay()) + '</b></div>' +
-      '<p class="hint" style="margin:0 4px">Al regresar, en <b>Inventario final</b> anotas vendidos, repuestos y muertos en el trayecto, y la app te dice cuántos quedan.</p>';
+      '<p class="hint" style="margin:0 4px">En <b>Al regresar</b> anotas vendidos, repuestos y muertos en el trayecto, y la app te dice cuántos quedan.</p>';
     if(hs.length){
       h += '<h2 class="h2">Días anteriores</h2><div class="card" style="gap:0">';
       hs.slice(-7).reverse().forEach(function(d){
@@ -825,7 +858,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       });
       h += '</div><p class="hint" style="margin:0 4px">El número de la derecha es cuántos quedaron ese día.</p>';
     }
-    return h + '</main>' + dockOk('Listo, guardar inventario inicial');
+    return h + '</main>' + dockOk();
   }
   function llegaronHtml(){
     if(S.rejas === '' || S.porReja === '') return '<div class="calc">Escribe las rejas y cuántos pollos trae cada una</div>';
@@ -833,7 +866,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
   function vActs(){
     var hechas = S.acts.filter(function(a){ return a.d; }).length;
-    var h = sub('Paso 3 de 6','Actividades') + '<main>' +
+    var h = sub('Al volver de la ruta','Actividades') + '<main>' +
       '<div class="note' + (hechas ? '' : ' red') + '">' + ic.info + '<span><b>Palomea ✓ cada actividad cuando la termines.</b> Toca el cuadrito o el nombre. Lo que no esté palomeado sale en el reporte como NO hecho.</span></div>' +
       '<div class="card" style="gap:0">';
     S.acts.forEach(function(a,i){
@@ -850,20 +883,17 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     if(S.gasIni !== '' && S.gasFin !== ''){ var g = S.gasIni - S.gasFin; out += '<div class="calc">' + (g >= 0 ? 'Se usó ' + g + '% del tanque' : 'Se cargó ' + (-g) + '% de tanque en el camino') + '</div>'; }
     return out;
   }
-  function vReg(){
-    return sub('Paso 4 de 6','Regreso') + '<main><div class="card"><div class="grid2">' +
+  function vRegresar(){
+    return sub('Lo llenas al volver','Al regresar') + '<main><h2 class="h2">El camión</h2><div class="card"><div class="grid2">' +
       '<label class="f" for="regreso">Hora de regreso<input class="in" type="time" id="regreso" data-k="regreso" value="' + esc(S.regreso) + '"></label>' +
       '<label class="f" for="kmFin">Kilometraje<input class="in" id="kmFin" data-k="kmFin" inputmode="numeric" placeholder="Ej. 123812" value="' + esc(S.kmFin) + '"></label></div>' +
-      gasBar('gasFin', 'Gasolina al regresar') + '<div data-out="kmCalc" style="display:flex;flex-direction:column;gap:8px">' + kmCalcHtml() + '</div></div></main>' + dockOk();
-  }
-  function vInvFin(){
-    return sub('Paso 5 de 6','Inventario final') + '<main>' +
-      '<div class="note">' + ic.info + '<span>Pregúntale al cargador cuántos pollos se vendieron y cuántos se repusieron.</span></div>' +
+      gasBar('gasFin', 'Gasolina al regresar') + '<div data-out="kmCalc" style="display:flex;flex-direction:column;gap:8px">' + kmCalcHtml() + '</div></div>' +
+      '<h2 class="h2">Los pollos</h2><div class="note">' + ic.info + '<span>Pregúntale al cargador cuántos pollos se vendieron y cuántos se repusieron.</span></div>' +
       '<div class="total"><span>Había para repartir hoy</span><b>' + fmtNum(invHay()) + '</b></div>' +
       '<div class="card"><label class="f" for="vendidos" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">Pollos vendidos</span>' +
       '<input class="in big" id="vendidos" data-k="vendidos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.vendidos) + '"></label></div>' +
       counter('repuestos', 'Pollos repuestos', 'Los que se repusieron a clientes', false) +
-      counter('muertosRuta', 'Pollos muertos en el trayecto', 'Los que se murieron en el camino, en la ruta', true) +
+      counter('muertosRuta', 'Pollos muertos en el camino', 'Los que se murieron en la ruta', true) +
       '<div data-out="quedanBox">' + quedanHtml() + '</div></main>' + dockOk();
   }
   function quedanHtml(){
@@ -873,7 +903,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       (q < 0 ? '<div class="calc warn">Salen más pollos de los que había. Revisa los números.</div>' : '<div class="total"><span>Quedan</span><b>' + fmtNum(q) + '</b></div>');
   }
   function vGastos(){
-    var h = sub('Paso 6 de 6','Gastos y notas') + '<main><div class="card"><h2>Gastos</h2><div class="grid2">' +
+    var h = sub('Del día','Gastos') + '<main><div class="card"><h2>Gastos</h2><div class="grid2">' +
       '<label class="f" for="gGas">Gasolina<span class="money"><input class="in" id="gGas" data-k="gGas" inputmode="decimal" placeholder="0" value="' + esc(S.gGas) + '"></span></label>' +
       '<label class="f" for="gCom">Comida<span class="money"><input class="in" id="gCom" data-k="gCom" inputmode="decimal" placeholder="0" value="' + esc(S.gCom) + '"></span></label></div>';
     S.otros.forEach(function(o,i){
@@ -883,7 +913,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     });
     h += '<button type="button" class="btn dashed" data-act="addOther">+ Otro gasto</button>' +
       '<div class="total"><span>Total del día</span><b data-out="total">' + money.format(totalGastos()) + '</b></div></div>' +
-      '<div class="card"><label for="notas" style="font-size:19px;font-weight:900">Notas</label><textarea class="in" id="notas" data-k="notas" placeholder="Ej. Se reparó una pieza del carro…">' + esc(S.notas) + '</textarea></div></main>';
+      '<div class="card"><label for="notas" style="font-size:19px;font-weight:900">¿Pasó algo hoy?</label><textarea class="in" id="notas" data-k="notas" placeholder="Ej. Se reparó una pieza del carro…">' + esc(S.notas) + '</textarea></div></main>';
     return h + dockOk();
   }
   function v(x, suf){ return (x === '' || x == null) ? '—' : x + (suf || ''); }
@@ -915,13 +945,13 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     return L.join('\n');
   }
   function vEnviar(){
-    var falta = pasos().filter(function(s){ return !s.ok; }).map(function(s){ return s.t; });
-    return sub('Último paso','Enviar el día') + '<main>' +
+    var falta = bloques().filter(function(b){ return !b.ok; });
+    return sub('Último paso','Revisa y manda') + '<main>' +
       (S.acts.every(function(a){ return !a.d; }) ? '<div class="note red">' + ic.info + '<span>No palomeaste ninguna actividad. Si sí las hiciste, <button type="button" data-act="go" data-v="acts" style="border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline">márcalas aquí</button> antes de enviar.</span></div>' : '') +
-      (falta.length ? '<div class="note">' + ic.info + '<span>Todavía falta: ' + esc(falta.join(', ')) + '. Puedes enviarlo así o completarlo primero.</span></div>' : '') +
+      (falta.length ? '<div class="note">' + ic.info + '<span>Toca lo que falte para llenarlo. También puedes mandarlo así.</span></div>' : '') + bloques().map(function(b){ return '<button type="button" class="step ' + (b.ok ? 'done' : 'now') + '" data-act="go" data-v="' + b.id + '"><span class="tx"><b>' + b.t + '</b></span><span class="tag">' + (b.ok ? 'Listo' : b.empezado ? 'Incompleto' : 'Falta') + '</span></button>'; }).join('') +
       '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>' +
       '<div id="envEstado">' + (window.NUBEC && NUBEC.estado().activa && S.enviadaNube ? '<div class="note verde">' + ic.ok + '<span><b>Ya enviado</b> a Pollos La Roca. Si cambiaste algo, vuelve a enviarlo.</span></div>' : '') + '</div>' +
-      '<pre class="res" id="resumen">' + esc(resumen()) + '</pre></main>' +
+      '<details class="card"><summary style="font-size:18px;font-weight:800;min-height:44px;padding-top:10px;cursor:pointer">Ver el reporte completo</summary><pre class="res" id="resumen">' + esc(resumen()) + '</pre></details></main>' +
       (window.NUBEC && NUBEC.estado().activa ? '<div class="dock"><button type="button" class="btn yel" data-act="enviarNube" id="envSi">' + ic.send + (S.enviadaNube ? 'Volver a enviar' : 'Enviar a Pollos La Roca') + '</button>' +
         '<div class="row2"><button type="button" class="btn ghost" data-act="pdf">' + ic.pdf + 'PDF</button><button type="button" class="btn ghost" data-act="wa">WhatsApp</button></div></div>' : botonesEnvio(true));
   }
@@ -936,15 +966,15 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       var tag = it.tipo === 'hoy' ? '<span class="st hoy">' + (it.fecha === todayISO() ? 'HOY' : 'EN CURSO') + '</span>' : it.tipo === 'inv' ? '<span class="st">SOLO INVENTARIO</span>' : it.enviada === true ? '<span class="st ok">ENVIADO</span>' : it.enviada === false ? '<span class="st no">SIN ENVIAR</span>' : '';
       return '<button type="button" class="hist' + (it.tipo === 'hoy' ? ' actual' : '') + '" data-act="dia" data-id="' + esc(it.id) + '"><span class="tx"><b>' + fechaLarga(it.fecha) + '</b><span>' + esc(lineaDia(it)) + '</span></span>' + tag + '</button>';
     }).join('');
-    return '<div class="ptitle"><h1>Historial</h1><p>Días guardados en este teléfono. Toca uno para verlo o volver a enviarlo.</p></div><main>' +
-      (items || '<div class="empty">Todavía no hay días guardados. Cada vez que toques <b>Empezar día nuevo</b>, la hoja se guarda aquí.</div>') +
+    return PLR.cab('Días anteriores', 'Toca uno para verlo o volver a mandarlo') + '<main>' +
+      (items || '<div class="empty">Todavía no hay días guardados. Cada día se guarda solo aquí.</div>') +
       (items ? '<p class="hint" style="margin:4px 4px 0">Los días se quedan guardados en este teléfono y no se borran solos.</p>' : '') + '</main>';
   }
   function vDia(){
     var it = buscarDia(diaSel); if(!it){ view = 'historial'; return vHist(); }
-    return sub(it.tipo === 'hoy' ? 'Hoja de hoy' : 'Historial', fechaLarga(it.fecha), 'historial') + '<main>' +
+    return sub(it.tipo === 'hoy' ? 'Hoja de hoy' : 'Días anteriores', fechaLarga(it.fecha), 'historial') + '<main>' +
       (it.tipo === 'inv' ? '<div class="note">' + ic.info + '<span>De este día solo quedó guardado el inventario. Desde esta versión se guarda la hoja completa de cada día.</span></div>' : '') +
-      (it.tipo === 'hoy' ? '<div class="note">' + ic.info + '<span>Esta es la hoja en curso. Para cambiarla, ve a <b>Inicio</b>.</span></div>' : '') +
+      (it.tipo === 'hoy' ? '<div class="note">' + ic.info + '<span>Esta es la hoja en curso. Para cambiarla, ve a <b>Mi día</b>.</span></div>' : '') +
       '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>' +
       '<pre class="res">' + esc(textoDia(it)) + '</pre>' +
       (it.tipo !== 'hoja' ? '' : it.fecha >= ayerISO() ? '<button type="button" class="btn dashed" data-act="corregir">Corregir este día</button>' : '<p class="hint">Solo se puede cambiar el reporte de hoy o el de ayer. Este lo puedes volver a mandar.</p>') + '</main>' +
@@ -952,10 +982,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
   function vConfig(){
     var nombre = lsGet(NOMBRE);
-    return '<div class="ptitle"><h1>Configuración</h1><p>Así se ve la app en este teléfono.</p></div><main>' + cardNube() + PLR.html() +
+    return PLR.cab('Letra y pantalla', 'Solo en este teléfono') + '<main>' + cardNube() + PLR.html() +
       '<div class="card"><h2>Tu nombre</h2><div class="addrow"><span style="flex:1;font-size:18px;font-weight:800">' + esc(nombre) + '</span><button type="button" class="btn ghost sm" data-act="editName">Cambiar nombre</button></div></div>' +
-      '<div class="card"><h2>¿Quién usa este teléfono?</h2><p class="muted2" style="margin:0">Estás en la app del <b>chofer</b>.</p><button type="button" class="btn ghost" data-act="cambiarApp">Cambiar a cargador</button><a class="lnkb" href="../?elegir" style="text-align:center;padding:8px">Ir a la entrada</a></div>' +
-      '<button type="button" class="btn dashed" data-aj-reset>Dejarla como venía</button>' +
       '<p class="ver">Pollos La Roca · Chofer · Versión ' + VERSION + '</p></main>';
   }
   /* ---------- conexión con Pollos La Roca ---------- */
@@ -1030,10 +1058,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     if(pideEntrar()){ $app.className = ''; if(NUBEC.esperando()){ $app.innerHTML = '<div class="welcome" style="align-items:center;text-align:center;justify-content:center"><div class="logo">' + ic.chick + '</div><p>Abriendo…</p></div>'; ultimaVista = 'abriendo'; return; } $app.innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
     var nombre = lsGet(NOMBRE), h;
     if(!nombre || editName) h = vWelcome();
-    else h = (({home:vHome, config:vConfig, historial:vHist, dia:vDia, salida:vSalida, inv:vInv, acts:vActs, reg:vReg, invFin:vInvFin, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
-    var conNav = !!nombre && !editName && (view === 'home' || view === 'config' || view === 'historial');
-    if(conNav) h += PLR.nav([['home','inicio'],['historial','historial'],['config','config']], view);
-    $app.className = conNav ? 'nav' : '';
+    else h = (({home:vHome, config:vConfig, historial:vHist, dia:vDia, antes:vAntes, salida:vAntes, inv:vAntes, acts:vActs, regresar:vRegresar, reg:vRegresar, invFin:vRegresar, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
+    $app.className = '';
     $app.innerHTML = h;
     var clave = (!nombre || editName) ? 'bienvenida' : view;
     if(clave !== ultimaVista){
@@ -1047,13 +1073,25 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     guardarVista();
   }
   function ir(v){ view = v; render(); window.scrollTo(0,0); }
+  function abrirMenu(){
+    PLR.menu({titulo:lsGet(NOMBRE) || 'Chofer', sub:'Chofer, Pollos La Roca', cur:view, items:[['home','Mi día','Lo que toca hoy'],['historial','Días anteriores','Ver o volver a mandar'],['config','Letra y pantalla','Letra más grande y tu nombre'],['nuevo','Empezar hoja nueva','Guarda esta y abre una en blanco']], pie:['cargador','Cambiar a cargador']}, function(v){
+      if(v === 'cargador'){ lsSet('pollos-app', 'cargador'); location.href = '../cargador/'; }
+      else if(v === 'nuevo') nuevaHoja(); else ir(v);
+    });
+  }
+  function nuevaHoja(){
+    if(S.corrigiendo){ toast('Primero toca Hoy para terminar el reporte de ayer'); return; }
+    var q = invQuedan();
+    if(!confirm('¿Empezar una hoja nueva? Esta se guarda en Días anteriores y empiezas una en blanco.' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan a la nueva.' : ''))) return;
+    archivarYEmpezar(); ir('home'); toast('Hoja nueva lista');
+  }
 
   /* ---------- salidas calculadas sin redibujar ---------- */
   function out(name, html, isHtml){ var el = $app.querySelector('[data-out="' + name + '"]'); if(!el) return null; if(isHtml) el.innerHTML = html; else if(html != null) el.textContent = html; return el; }
   function refrescar(){
-    if(view === 'inv'){ out('hay', fmtNum(invHay())); out('llegaron', llegaronHtml(), true); }
-    if(view === 'reg') out('kmCalc', kmCalcHtml(), true);
-    if(view === 'invFin') out('quedanBox', quedanHtml(), true);
+    if(view === 'antes' || view === 'inv' || view === 'salida'){ out('hay', fmtNum(invHay())); out('llegaron', llegaronHtml(), true); }
+    if(view === 'regresar' || view === 'reg' || view === 'invFin') out('kmCalc', kmCalcHtml(), true);
+    if(view === 'regresar' || view === 'reg' || view === 'invFin') out('quedanBox', quedanHtml(), true);
     if(view === 'gastos') out('total', money.format(totalGastos()));
   }
 
@@ -1091,6 +1129,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     var b = e.target.closest('[data-act]'); if(!b) return;
     var a = b.dataset.act;
     if(a === 'home') ir('home');
+    else if(a === 'menu') abrirMenu();
     else if(a === 'irNube'){ ir('config'); setTimeout(function(){ var c = document.getElementById('cNube'); if(c) c.scrollIntoView({block:'center'}); }, 50); }
     else if(a === 'sinCuenta'){ lsSet(SINCUENTA, '1'); render(); }
     else if(a === 'nubeSalir'){ NUBEC.salir().then(function(){ try { localStorage.removeItem('pollos-rol'); localStorage.removeItem(SINCUENTA); } catch(err){} location.replace('../'); }); }
@@ -1109,11 +1148,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     else if(a === 'delAct'){ S.acts.splice(+b.dataset.i, 1); save(); render(); }
     else if(a === 'addOther'){ S.otros.push({c:'', m:''}); save(); render(); var ins = $app.querySelectorAll('input[data-of="c"]'); if(ins.length) ins[ins.length-1].focus(); }
     else if(a === 'delOther'){ S.otros.splice(+b.dataset.i, 1); save(); render(); }
-    else if(a === 'nuevoDia'){
-      var q = invQuedan();
-      if(!confirm('¿Empezar un día nuevo? Esta hoja se guarda en el Historial y empiezas una en blanco.' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan al día nuevo.' : ''))) return;
-      archivarYEmpezar(); ir('home'); toast('Hoja nueva lista');
-    }
     else if(a === 'diaAyer'){
       if(S.fecha === ayerISO()) return;
       if(S.corrigiendo){ terminarCorreccion(); }
@@ -1197,7 +1231,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   });
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'hidden'){ save(true); return; }
-    var f = autoDia(); if(f){ if(view !== 'historial' && view !== 'config') view = 'home'; render(); toast('Hoja del ' + fmtDate(f).slice(0,5) + ' guardada en Historial'); }
+    var f = autoDia(); if(f){ if(view !== 'historial' && view !== 'config') view = 'home'; render(); toast('Hoja del ' + fmtDate(f).slice(0,5) + ' guardada en Días anteriores'); }
   });
   window.addEventListener('pagehide', save);
 
@@ -1229,12 +1263,12 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 
   var fAuto = autoDia();
   var vg = null; try { vg = JSON.parse(sessionStorage.getItem(VISTA) || 'null'); } catch(e){}
-  if(vg && vg.view && /^(home|config|historial|dia|salida|inv|acts|reg|invFin|gastos|enviar)$/.test(vg.view)){ view = vg.view; diaSel = vg.diaSel || null; if(view === 'dia' && !buscarDia(diaSel)) view = 'historial'; }
+  if(vg && vg.view && /^(home|config|historial|dia|antes|regresar|salida|inv|acts|reg|invFin|gastos|enviar)$/.test(vg.view)){ view = vg.view; diaSel = vg.diaSel || null; if(view === 'dia' && !buscarDia(diaSel)) view = 'historial'; }
   var activaAntes = window.NUBEC ? NUBEC.estado().activa : false;
   if(window.NUBEC) NUBEC.init(function(){ var ac = NUBEC.estado().activa; if(ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar') || ac !== activaAntes){ activaAntes = ac; render(); } else pintarNube(); }, hojasParaNube);
   render();
   if(vg && vg.y) requestAnimationFrame(function(){ window.scrollTo(0, vg.y); });
-  if(fAuto) toast('Hoja del ' + fmtDate(fAuto).slice(0,5) + ' guardada en Historial');
+  if(fAuto) toast('Hoja del ' + fmtDate(fAuto).slice(0,5) + ' guardada en Días anteriores');
 })();
 </script>
 </body>
