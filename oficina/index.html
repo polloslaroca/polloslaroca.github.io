@@ -2152,7 +2152,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '2.0.0';
+  const VERSION = '2.0.1';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2864,7 +2864,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       ${r.resumen.filter((x, i) => i < r.resumen.length - 1 || x.pedidos).map((x) => `<tr><td>${esc(x.ruta)}</td><td>${x.pedidos}</td><td>${nn(x.piezas)}</td>${r.total.kg ? `<td>${nn(x.kg)}</td>` : ''}<td>${x.repos}</td><td><b>${nn(x.aves)}</b></td></tr>`).join('')}
       <tr class="tot"><td>Total</td><td>${r.total.pedidos}</td><td>${nn(r.total.piezas)}</td>${r.total.kg ? `<td>${nn(r.total.kg)}</td>` : ''}<td>${r.total.repos}</td><td>${nn(r.total.aves)}</td></tr></tbody></table></div>
       ${r.otrasRepos > 0 ? `<button class="note" style="border:0;text-align:left" data-ir="incidencias">Hay ${r.otrasRepos} aves de reposición pendientes con clientes que no tienen pedido este día.</button>` : ''}
-      ${r.lista.length ? `<button class="btn ghost full" data-act="compartirRuta">Compartir ruta (WhatsApp)</button>` : ''}
+      ${r.lista.length ? `<button class="btn dark full" data-act="imagenPedidos" data-f="${d}">Compartir como imagen</button><button class="btn ghost full" data-act="compartirRuta">Compartir como texto</button>` : ''}
       ${r.resumen.map((g, gi) => { const ps = r.lista.filter((p) => (gi < r.resumen.length - 1 ? p.ruta === g.ruta : !cat('Ruta').slice(0, 3).includes(p.ruta))); return ps.length ? `<div class="rgrp"><div class="hd2"><span>${esc(g.ruta)}</span><span>${nn(g.aves)} aves</span></div>${ps.map((p) => { n++; const tel = String(p.telefono || '').replace(/\D/g, ''); return `<div class="stop${p.estado === 'Entregado' ? ' hecho' : ''}"><span class="n">${n}</span><span class="tx"><b>${esc(p.cliente)}</b><span>${esc(p.comunidad)}${p.notas ? ' · ' + esc(p.notas) : ''}</span>${p.repoLlevar ? `<span class="tag yel" style="align-self:flex-start">Llevar ${p.repoLlevar} de reposición</span>` : ''}<span class="links" style="margin-top:4px">${tel ? `<a href="tel:${tel}">📞</a>` : ''}${R.cli[p.cliente] && R.cli[p.cliente].maps ? `<a href="${esc(R.cli[p.cliente].maps)}" target="_blank" rel="noopener">📍 Mapa</a>` : ''}<a href="#" data-edit="pedidos:${p.id}">Editar</a></span></span><span class="q">${nn(p.cantidad)}<small>${ENG.esLimpio(p.producto) ? 'kg limpio' : 'pollos'}</small>${p.estado !== 'Pendiente' ? tagEstado(p.estado) : ''}</span></div>`; }).join('')}</div>` : ''; }).join('')}
       ${r.lista.length ? '' : '<div class="empty">No hay pedidos para este día.</div>'}
       </main><button class="fab" data-nuevo="pedidos" data-fecha="${d}"><b>+</b> Pedido</button>`;
@@ -3867,7 +3867,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     if (a === 'revisarUno') return revisarUno();
     if (a === 'revisarTodo') { const Dx = D(); Dx.config = Dx.config || {}; const antes = Dx.config.alertasHasta; Dx.config.alertasHasta = hoyISO(); guardar(); render(); return toast('Listo: lo de antes de hoy ya no te avisa', 'Deshacer', () => { if (antes) Dx.config.alertasHasta = antes; else delete Dx.config.alertasHasta; guardar(); render(); }); }
     if (a === 'mostrarAlertas') { delete D().config.alertasHasta; guardar(); render(); return; }
-    if (a === 'compartirRuta') { S.prefs = S.prefs || {}; S.prefs.rutaMandada = { [ui.fechas.ruta]: 1 }; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (x) {} }
+    if (a === 'compartirRuta' || a === 'imagenPedidos') { S.prefs = S.prefs || {}; S.prefs.rutaMandada = { [t.dataset.f || ui.fechas.ruta]: 1 }; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (x) {} }
     if (a === 'compartirRuta') return compartirTexto(textoRuta(), 'Ruta ' + fc(ui.fechas.ruta));
     if (a === 'compartirCorte') return compartirTexto(textoCorte(), 'Corte ' + fc(ui.fechas.corte));
   });
