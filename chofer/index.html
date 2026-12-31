@@ -418,6 +418,43 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 .cajon button[aria-current="page"]{background:var(--yellow-soft)}
 .cajon .pie{margin-top:auto;border:2px solid var(--ink);text-align:center;min-height:56px;font-weight:800;font-size:17px}
 .cajonv .cx{flex:1;border:0;background:transparent;color:#fff;display:flex;justify-content:center;padding:26px 0 0}
+.dato{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dato .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.dato .tx b{font-size:17px;font-weight:800;line-height:1.3}
+.dato .tx span{font-size:13px;font-weight:600;color:var(--muted)}
+.dato .v{width:80px;height:50px;border-radius:14px;border:2px solid var(--line);background:var(--bg);font-size:22px;font-weight:900;text-align:center;font-variant-numeric:tabular-nums;padding:0 4px;flex:none}
+.dato .v:focus{border-color:var(--ink);outline:none}
+.dato .in{width:auto;height:50px;flex:none}
+/* gris = aquí se escribe; el 0 se ve más tenue y al tocarlo se marca en amarillo */
+#app .dato :is(.v,.in),#app #gGas,#app #gCom{background:color-mix(in srgb,var(--ink) 13%,var(--bg));border:2px solid color-mix(in srgb,var(--ink) 38%,var(--bg))}
+#app .dato .v.cero:not(:focus){color:var(--muted)}
+#app .dato :is(.v,.in):focus,#app :is(#gGas,#gCom):focus{background:var(--bg);border-color:var(--yellow);box-shadow:0 0 0 3px color-mix(in srgb,var(--yellow) 45%,transparent);outline:none}
+.sino{display:flex;gap:6px;flex:none}
+.sino button{min-width:56px;height:48px;border-radius:999px;border:2px solid var(--line);background:var(--bg);font-size:16px;font-weight:900}
+.sino button[aria-checked="true"]{background:var(--dark);border-color:var(--dark);color:var(--on-dark)}
+.tot{display:flex;justify-content:space-between;align-items:center}
+.tot b{font-size:20px;font-weight:900}
+.mas{display:flex;flex-direction:column;gap:12px;border-left:4px solid var(--yellow);padding-left:14px}
+[data-out]:empty{display:none}
+.col{display:flex;flex-direction:column;gap:14px}
+/* saludo del 1 de enero de 2027 */
+#fiesta{position:fixed;inset:0;z-index:9999;width:100%;height:100%;border:0;padding:0;background:#0d0d0d;color:#fff;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;animation:fi-entra .4s ease both}
+#fiesta.fuera{opacity:0;transition:opacity .5s}
+#fiesta canvas{position:absolute;inset:0;width:100%;height:100%}
+#fiesta>span{position:relative}
+#fiesta .fe{font-size:min(17vw,96px);font-weight:900;line-height:1;letter-spacing:-.02em;animation:fi-sube .7s .3s cubic-bezier(.2,1.4,.4,1) both}
+#fiesta .an{display:flex;font-size:min(33vw,190px);font-weight:900;line-height:1;letter-spacing:-.03em;color:#ffc531;font-variant-numeric:tabular-nums;animation:fi-sube .7s .5s cubic-bezier(.2,1.4,.4,1) both}
+#fiesta .an i{font-style:normal;display:block;height:1em;overflow:hidden;letter-spacing:0;padding-right:.02em}
+#fiesta .an i b{display:block;font-weight:900;animation:fi-gira .9s 1.5s cubic-bezier(.6,-.3,.3,1.3) both}
+#fiesta .an i b u{display:block;height:1em;text-decoration:none}
+#fiesta .ro{margin-top:22px;font-size:19px;font-weight:800;animation:fi-entra .6s 2.3s both}
+#fiesta .to{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom,0px));font-size:15px;font-weight:700;color:#c9c9c4;animation:fi-entra .6s 3s both}
+@keyframes fi-entra{from{opacity:0}}
+@keyframes fi-sube{from{opacity:0;transform:translateY(40px) scale(.8)}}
+@keyframes fi-gira{from{transform:none}to{transform:translateY(-1em)}}
+@media (prefers-reduced-motion:reduce){#fiesta,#fiesta *{animation-duration:.01s!important;animation-delay:0s!important}}
+.faltac{box-shadow:inset 0 0 0 3px var(--red)}
+.choice button[role=checkbox],.choice button[role=radio]{padding:0 8px;font-size:15px}
 </style>
 <script>
 /* Configuración: modo claro/oscuro, color, tamaño y tipo de letra. Se guarda solo en este teléfono. */
@@ -515,12 +552,12 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <script>
 (function(){
   'use strict';
-  var VERSION = '3.0.0';
+  var VERSION = '4.0.0';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
   var DIAS = 'pollos-la-roca-chofer-dias';         /* hojas completas de días anteriores (no se borran solas) */
-  var PORREJA = 'pollos-la-roca-chofer-por-reja';  /* recuerda cuántos pollos trae cada reja */   /* inventario de días anteriores */
+  /* solo para leer las hojas de antes de la versión 4 */
   var DEFAULT_ACTS = ['Bombear agua','Lavar bebederos','Alimentar a los pollos','Limpieza del carro','Enviar bitácoras'];
   var $app = document.getElementById('app');
   var money = new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'});
@@ -549,17 +586,39 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k,v){ try { localStorage.setItem(k,v); return true; } catch(e){ return false; } }
 
+  /* hoja de la versión 4: solo lo que nadie más registra (las ventas y repuestos los lleva el cargador) */
   function blank(){
+    return {v:4, fecha:todayISO(), salida:'', regreso:'', ayer:'', ayerTocado:false, llego:'no', rejas:'', porReja:'', descarga:'', descMuertos:'', descDetalle:'', salieron:'', modo:'uno', conteo:'', conteoNota:'', sinConteo:false, muertos:'', muertosGalera:'', detAyer:'', detAyerTocado:false, detMas:'no', detalle:'', detBaja:'no', detMuertos:'', detVendidos:'', detOtros:'', detalleQue:'', detQuedan:'',
+      gGas:'', gCom:'', otros:[], tipos:[], notas:'', enviada:false};
+  }
+  function blankViejo(){
     return {fecha:todayISO(), salida:'', regreso:'', kmIni:'', kmFin:'', gasIni:'', gasFin:'',
-      ayer:'', llego:'', rejas:'', porReja:lsGet(PORREJA) || '', pollos:'', danados:'', muertos:'', vendidos:'', repuestos:'', muertosRuta:'',
+      ayer:'', llego:'', rejas:'', porReja:'', pollos:'', danados:'', muertos:'', vendidos:'', repuestos:'', muertosRuta:'',
       acts: DEFAULT_ACTS.map(function(n){ return {n:n, d:false, c:false}; }),
       gGas:'', gCom:'', otros:[], notas:'', enviada:false};
   }
+  function esV4(d){ return !!d && d.v === 4; }
+  /* completa una hoja guardada sin cambiarle el formato */
+  function completa(d){ return Object.assign(esV4(d) ? blank() : blankViejo(), d); }
+  /* pasa a la versión 4 una hoja que se empezó con la app anterior; lo que ya no se pide queda guardado en "anterior" */
+  function pasarAV4(d){
+    if(esV4(d)) return completa(d);
+    var n = blank(), m = ent(d.muertos) + ent(d.muertosRuta);
+    ['fecha','salida','regreso','gGas','gCom','notas','enviada','corrigiendo','pasada','chofer'].forEach(function(k){ if(d[k] != null) n[k] = d[k]; });
+    n.otros = Array.isArray(d.otros) ? d.otros : []; n.muertos = m ? String(m) : ''; n.detalle = ent(d.danados) ? String(ent(d.danados)) : '';
+    if(d.ayer != null && d.ayer !== ''){ n.ayer = String(ent(d.ayer)); n.ayerTocado = true; }
+    if(d.llego === 'si'){ if(d.rejas && d.porReja){ n.rejas = String(d.rejas); n.porReja = String(d.porReja); } else if(ent(d.pollos)){ n.rejas = '1'; n.porReja = String(ent(d.pollos)); } n.llego = 'si'; }
+    if(d.vendidos != null && d.vendidos !== '') n.salieron = String(ent(d.vendidos) + ent(d.repuestos));
+    if(d.muertos != null){ n.muertosGalera = ent(d.muertos) ? String(ent(d.muertos)) : ''; n.muertos = ent(d.muertosRuta) ? String(ent(d.muertosRuta)) : ''; }
+    if(ent(n.detalle)) n.detMas = 'si';
+    n.anterior = JSON.parse(JSON.stringify(d));
+    return n;
+  }
   var saved = null;
   try { var raw = localStorage.getItem(KEY); saved = raw ? JSON.parse(raw) : null; } catch(e){}
-  var S = Object.assign(blank(), saved && saved.data ? saved.data : {});
-  if(!Array.isArray(S.acts) || !S.acts.length) S.acts = blank().acts;
+  var S = saved && saved.data ? completa(saved.data) : blank();
   if(!Array.isArray(S.otros)) S.otros = [];
+  if(esV4(S) && !Array.isArray(S.tipos)) S.tipos = [];
   if(!S.fecha) S.fecha = todayISO();
 
   var view = 'home', editName = false, guardadoOk = true, diaSel = null;
@@ -567,8 +626,35 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   /* ---------- historial: hojas completas + inventarios que ya existían ---------- */
   function dias(){ try { var d = JSON.parse(lsGet(DIAS) || '[]'); return Array.isArray(d) ? d : []; } catch(e){ return []; } }
   function guardarDias(arr){ while(!lsSet(DIAS, JSON.stringify(arr)) && arr.length > 1) arr.shift(); }
-  function hojaUsada(h){ return !!(h.salida || h.kmIni || h.llego || h.vendidos !== '' || h.regreso || h.kmFin || h.gGas || h.gCom || (h.otros && h.otros.length) || String(h.notas || '').trim() || (h.acts || []).some(function(a){ return a.d; })); }
-  function conHoja(d, fn){ var prev = S; S = Object.assign(blank(), d); try { return fn(); } finally { S = prev; } }
+  function hojaUsada(h){
+    if(esV4(h)) return !!(h.salida || h.regreso || h.conteo !== '' || ent(h.rejas) || h.detAyerTocado || ent(h.detMuertos) || ent(h.detVendidos) || ent(h.detOtros) || ent(h.salieron) || h.ayerTocado || h.conteoNota || ent(h.muertos) || ent(h.muertosGalera) || ent(h.detalle) || num(h.gGas) || num(h.gCom) || (h.otros && h.otros.length) || (h.tipos && h.tipos.length) || String(h.notas || '').trim());
+    return !!(h.salida || h.kmIni || h.llego || (h.vendidos != null && h.vendidos !== '') || h.regreso || h.kmFin || h.gGas || h.gCom || (h.otros && h.otros.length) || String(h.notas || '').trim() || (h.acts || []).some(function(a){ return a.d; }));
+  }
+  function conDatos(h){ return hojaUsada(h) || (!esV4(h) && h.ayer != null && h.ayer !== ''); }
+  function conHoja(d, fn){ var prev = S; S = completa(d); try { return fn(); } finally { S = prev; } }
+  /* ---------- la cuenta de la galera: quedaban + descargados - salieron - muertos - con detalle que ya no están ---------- */
+  function hojasAntes(){ return dias().filter(function(x){ return x && esV4(x.data) && x.data.fecha < S.fecha; }).map(function(x){ return x.data; }).sort(function(a, b){ return a.fecha < b.fecha ? 1 : -1; }); }
+  function ultimoConteo(){ return hojasAntes().filter(function(d){ return d.conteo != null && d.conteo !== ''; })[0] || null; }
+  function ultimaDescarga(){ return hojasAntes().filter(function(d){ return ent(d.descarga); })[0] || null; }
+  function hayDescarga(){ return S.llego === 'si'; }
+  /* todos los que murieron hoy: en la descarga, en la galera o el camino, y los que ya tenían detalle */
+  function muertosHoy(){ return (hayDescarga() ? ent(S.descMuertos) : 0) + ent(S.muertos) + ent(S.muertosGalera) + ent(S.detMuertos); }
+  function detNuevos(){ return ent(S.detalle) + (hayDescarga() ? ent(S.descDetalle) : 0); }
+  /* saldo de pollos con detalle: los de ayer + nuevos - murieron - se vendieron - los que se tiraron, regalaron o comieron */
+  function detSiguen(){ return ent(S.detAyer) + detNuevos() - ent(S.detMuertos) - ent(S.detVendidos) - ent(S.detOtros); }
+  /* los con detalle siguen vivos y cuentan en la galera; los vendidos ya van en "salieron" */
+  function esperado(){ return ent(S.ayer) + llegaron() - ent(S.salieron) - muertosHoy() - ent(S.detOtros); }
+  /* pone solo lo que viene del último reporte, si el chofer no lo cambió, y el conteo cuando se usa la cuenta */
+  function ponerCuenta(){
+    if(!S.ayerTocado){ var u = ultimoConteo(); S.ayer = u ? String(ent(u.conteo)) : ''; }
+    if(!S.detAyerTocado){ var ud = ultimoDetalle(); S.detAyer = ud ? String(Math.max(0, ent(ud.detQuedan))) : ''; }
+    if(S.porReja === ''){ var ua = ultimaDescarga(); S.porReja = String(ua && ent(ua.porReja) || 6); }
+    S.descarga = hayDescarga() ? String(llegaron() || '') : '';
+    S.detQuedan = S.detAyer !== '' || detNuevos() ? String(Math.max(0, detSiguen())) : '';
+    if(S.modo === 'cuenta'){ var e = esperado(); S.conteo = e != null && e >= 0 ? String(e) : ''; }
+  }
+  function ultimoDetalle(){ return hojasAntes().filter(function(d){ return d.detQuedan != null && d.detQuedan !== ''; })[0] || null; }
+  function difTxt(d){ return d === 0 ? 'Cuadra' : d < 0 ? 'Faltan ' + fmtNum(-d) : 'Sobran ' + fmtNum(d); }
   /* lista para la pantalla: hoja de hoy, hojas guardadas y, de días viejos, solo el inventario que había */
   function listaHist(){
     var out = [{tipo:'hoy', id:'hoy', fecha:S.fecha, data:S}], fechas = {};
@@ -592,8 +678,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function fechaOperativa(){ var d = new Date(Date.now() - 3 * 3600e3); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
   /* guarda la hoja actual en el Historial y deja lista la del día nuevo */
   function archivarYEmpezar(){
-    var q = invQuedan();
-    if(S.ayer !== '' || S.llego || S.vendidos !== ''){
+    var q = esV4(S) ? null : invQuedan();
+    if(!esV4(S) && (S.ayer !== '' || S.llego || S.vendidos !== '')){
       var hs = hist().filter(function(d){ return d.fecha !== S.fecha; });
       hs.push({fecha:S.fecha, ayer:ent(S.ayer), rejas:ent(S.rejas), porReja:ent(S.porReja), llegaron:llegaron(), muertos:ent(S.muertos), danados:ent(S.danados), vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, repuestos:ent(S.repuestos), muertosRuta:ent(S.muertosRuta), quedan:q});
       hs.sort(function(a, b){ return a.fecha.localeCompare(b.fecha); });
@@ -608,9 +694,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     /* si se había apartado la hoja de hoy para corregir otro día, se recupera */
     var hoy = todayISO(), ap = -1;
     for(var i = ds.length - 1; i >= 0; i--) if(ds[i].apartada && ds[i].data.fecha === hoy){ ap = i; break; }
-    var acts = S.acts.filter(function(x){ return x.c; }).map(function(x){ return {n:x.n, d:false, c:true}; });
-    if(ap >= 0){ S = Object.assign(blank(), ds[ap].data); ds.splice(ap, 1); }
-    else { S = blank(); S.acts = S.acts.concat(acts); if(q != null && q >= 0) S.ayer = String(q); }
+    if(ap >= 0){ S = pasarAV4(ds[ap].data); ds.splice(ap, 1); }
+    else S = blank();
     guardarDias(ds); save();
   }
   /* al abrir la app (o volver a ella): si la hoja es de un día anterior, se guarda sola */
@@ -626,8 +711,8 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     var ds = dias(), i = -1; ds.forEach(function(d, k){ if(d.id === id) i = k; });
     if(i < 0) return;
     var d = ds.splice(i, 1)[0];
-    if(hojaUsada(S) || S.ayer !== ''){ var apartada = JSON.parse(JSON.stringify(S)); ds.push({id:'d' + Date.now().toString(36), guardado:Date.now(), apartada:true, data:apartada}); }
-    S = Object.assign(blank(), d.data); S.corrigiendo = true;
+    if(conDatos(S)){ var apartada = JSON.parse(JSON.stringify(S)); ds.push({id:'d' + Date.now().toString(36), guardado:Date.now(), apartada:true, data:apartada}); }
+    S = pasarAV4(d.data); S.corrigiendo = true;
     guardarDias(ds); save();
   }
   function terminarCorreccion(){ delete S.corrigiendo; delete S.pasada; archivarYEmpezar(); }
@@ -641,12 +726,21 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     if(a){ corregirDia(a.id); return; }
     if(modo === 'pasar'){ S.fecha = ayerISO(); S.corrigiendo = true; S.pasada = true; S.enviada = false; save(); return; }
     var ds = dias();
-    if(hojaUsada(S) || S.ayer !== '') ds.push({id:'d' + Date.now().toString(36), guardado:Date.now(), apartada:true, data:JSON.parse(JSON.stringify(S))});
-    var acts = S.acts.filter(function(x){ return x.c; }).map(function(x){ return {n:x.n, d:false, c:true}; });
-    S = blank(); S.acts = S.acts.concat(acts); S.fecha = ayerISO(); S.corrigiendo = true;
+    if(conDatos(S)) ds.push({id:'d' + Date.now().toString(36), guardado:Date.now(), apartada:true, data:JSON.parse(JSON.stringify(S))});
+    S = blank(); S.fecha = ayerISO(); S.corrigiendo = true;
     guardarDias(ds); save();
   }
   function regresarAHoy(){ S.fecha = todayISO(); delete S.corrigiendo; delete S.pasada; S.enviada = false; save(); }
+
+  function filasGasto(){
+    var g = [['Gasolina', num(S.gGas) != null ? money.format(num(S.gGas)) : '-'], ['Comida', num(S.gCom) != null ? money.format(num(S.gCom)) : '-']];
+    S.otros.forEach(function(o){ if(o.c || o.m) g.push([limpio(o.c) || 'Otro', num(o.m) != null ? money.format(num(o.m)) : '-']); });
+    return g;
+  }
+  function incidencias(){
+    var t = (S.tipos || []).join(', '), n = String(S.notas || '').trim();
+    return t && n ? t + ': ' + n : t || n;
+  }
 
   /* ---------- PDF del día (se arma en el teléfono, sin internet) ---------- */
   var pdfCargando = null;
@@ -674,7 +768,32 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
         footStyles:{fillColor:[255,197,49], textColor:[17,17,17], fontStyle:'bold'},
         alternateRowStyles:{fillColor:[245,245,243]},
         didDrawPage:function(){ doc.setFontSize(8); doc.setTextColor(150); doc.text('Página ' + doc.internal.getNumberOfPages(), W - 40, H - 20, {align:'right'}); }};
-      function tabla(o){ doc.autoTable(Object.assign({}, est, o, {startY:(doc.lastAutoTable ? doc.lastAutoTable.finalY : 78) + 18})); }
+      function pdfNuevo(){
+        est.styles = Object.assign({}, est.styles, {fontSize:9, cellPadding:3}); /* para que quepa en una hoja */
+        var min = routeMinutes(), der = {1:{halign:'right', cellWidth:200}};
+        tabla({head:[['Ruta','Hora']], body:[['Hora de salida', fmtTime(S.salida)], ['Hora de regreso', fmtTime(S.regreso)]],
+          foot:[['Tiempo en ruta', min != null ? Math.floor(min/60) + ' h ' + (min%60) + ' min' : '-']], columnStyles:der});
+        var esp = esperado(), contado = S.conteo !== '' && S.modo !== 'cuenta', neg = function(t){ return {content:t, styles:{fontStyle:'bold'}}; }, val = function(x){ return fmtNum(ent(x)); };
+        if(hayDescarga()) tabla({head:[['Descarga','Pollos']], body:[['Rejas', S.rejas !== '' ? fmtNum(ent(S.rejas)) + ' rejas de ' + fmtNum(ent(S.porReja)) : '-'], ['Pollos muertos en la descarga', fmtNum(ent(S.descMuertos))], ['Pollos con detalle en la descarga', fmtNum(ent(S.descDetalle))]],
+          foot:[['Total de pollos', fmtNum(llegaron())]], columnStyles:der});
+        var gal = [['Quedaban del día anterior', val(S.ayer)], ['Descargados hoy', fmtNum(llegaron())], ['Pollos vendidos + repuestos', val(S.salieron)], ['Pollos muertos', fmtNum(muertosHoy())]];
+        [['En la descarga', hayDescarga() ? ent(S.descMuertos) : 0], ['En la ruta', ent(S.muertos)], ['En la galera', ent(S.muertosGalera)], ['De los que tenían detalle', ent(S.detMuertos)]].forEach(function(m){ if(m[1]) gal.push([{content:m[0], styles:{cellPadding:{top:2, bottom:2, left:18, right:3}, textColor:[95,95,92]}}, {content:fmtNum(m[1]), styles:{textColor:[95,95,92]}}]); });
+        if(ent(S.detOtros)) gal.push(['Con detalle que se sacaron', fmtNum(ent(S.detOtros))]);
+        gal.push([neg('Deberían quedar'), neg(esp != null ? fmtNum(esp) : '-')], [neg('Conteo físico en galera'), neg(contado ? fmtNum(ent(S.conteo)) : S.modo === 'cuenta' && S.conteo !== '' ? 'No se contó, va la cuenta' : 'No se contó')]);
+        if(contado && esp != null) gal.push([neg('Diferencia'), {content:difTxt(ent(S.conteo) - esp), styles:{fontStyle:'bold', textColor:ent(S.conteo) === esp ? [20,110,40] : [190,30,25]}}]);
+        tabla({head:[['Galera','Pollos']], body:gal, columnStyles:der});
+        if(ent(S.detAyer) || detNuevos()){
+          var dt = [['Había del día anterior', val(S.detAyer)], ['Nuevos hoy', fmtNum(detNuevos())], ['Se murieron', fmtNum(ent(S.detMuertos))], ['Se vendieron', fmtNum(ent(S.detVendidos))]];
+          if(ent(S.detOtros)) dt.push(['Se tiraron, regalaron o comieron', fmtNum(ent(S.detOtros))]);
+          tabla({head:[['Pollos con detalle','Pollos']], body:dt, foot:[['Siguen con detalle en la galera', fmtNum(detSiguen())]], columnStyles:der});
+        }
+        if(limpio(S.conteoNota)) tabla({head:[['Nota del conteo']], body:[[limpio(S.conteoNota)]]});
+        tabla({head:[['Gasto','Monto']], body:filasGasto(), foot:[['Total', money.format(totalGastos())]], columnStyles:der});
+        tabla({head:[['Incidencias']], body:[[limpio(incidencias()) || 'Sin incidencias']]});
+      }
+      function tabla(o){ doc.autoTable(Object.assign({}, est, o, {startY:(doc.lastAutoTable ? doc.lastAutoTable.finalY : 78) + (esV4(S) ? 9 : 18)})); }
+      if(esV4(S)){ pdfNuevo(); return {blob:doc.output('blob'), nombre:'control-operativo-' + S.fecha + '.pdf', fecha:S.fecha}; }
+      /* hojas de antes de la versión 4: se vuelven a mandar con su formato original */
       var m = routeMinutes(), ki = num(S.kmIni), kf = num(S.kmFin);
       var usoGas = S.gasIni !== '' && S.gasFin !== '' ? (S.gasIni - S.gasFin >= 0 ? 'Se usó ' + (S.gasIni - S.gasFin) + '%' : 'Se cargó ' + (S.gasFin - S.gasIni) + '%') : '-';
       tabla({head:[['Ruta','Hora','Kilometraje','Gasolina']],
@@ -720,11 +839,18 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function lineaDia(it){
     if(it.tipo === 'inv'){ var d = it.inv; return (d.vendidos != null ? fmtNum(d.vendidos) + ' vendidos · ' : '') + 'quedaron ' + (d.quedan != null ? fmtNum(d.quedan) : '—'); }
     return conHoja(it.data, function(){
+      if(esV4(S)){
+        var q = [S.conteo !== '' ? fmtNum(ent(S.conteo)) + ' en galera' + (S.modo === 'cuenta' ? ' (por cuenta)' : '') : 'Sin conteo'];
+        if(muertosHoy()) q.push(muertosHoy() + (muertosHoy() === 1 ? ' muerto' : ' muertos'));
+        if(ent(S.detQuedan)) q.push(ent(S.detQuedan) + ' con detalle');
+        if(totalGastos()) q.push(money.format(totalGastos()));
+        return q.join(' · ');
+      }
       var p = [], ki = num(S.kmIni), kf = num(S.kmFin);
       if(ki != null && kf != null && kf >= ki) p.push(fmtNum(kf - ki) + ' km');
       if(S.vendidos !== '') p.push(fmtNum(ent(S.vendidos)) + ' vendidos');
       if(totalGastos()) p.push(money.format(totalGastos()));
-      if(!p.length){ var st = pasos(), n = st.filter(function(x){ return x.ok; }).length; p.push(n + ' de ' + st.length + ' pasos'); }
+      if(!p.length) p.push('Hoja incompleta');
       return p.join(' · ');
     });
   }
@@ -745,64 +871,19 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   function routeMinutes(){ if(!S.salida || !S.regreso) return null; var a = S.salida.split(':'), b = S.regreso.split(':'); var m = (+b[0]*60 + +b[1]) - (+a[0]*60 + +a[1]); if(m < 0) m += 1440; return m; }
   function gasTxt(v){ if(v === '' || v == null) return '—'; return v == 0 ? 'Vacío (0%)' : v == 100 ? 'Lleno (100%)' : v + '%'; }
   function hist(){ try { var h = JSON.parse(lsGet(HIST) || '[]'); return Array.isArray(h) ? h : []; } catch(e){ return []; } }
-  function llegaron(){ if(S.llego !== 'si') return 0; if(S.rejas !== '' && S.porReja !== '') return ent(S.rejas) * ent(S.porReja); return ent(S.pollos); }
+  function llegaron(){ if(esV4(S)) return S.llego === 'si' ? ent(S.rejas) * ent(S.porReja) : 0; if(S.llego !== 'si') return 0; if(S.rejas !== '' && S.porReja !== '') return ent(S.rejas) * ent(S.porReja); return ent(S.pollos); }
   function invHay(){ return ent(S.ayer) + llegaron() - ent(S.muertos); }
   function salieron(){ return ent(S.vendidos) + ent(S.repuestos) + ent(S.muertosRuta); }
   function invQuedan(){ return S.vendidos === '' ? null : invHay() - salieron(); }
-  function invDetalle(){ var p = []; if(ent(S.danados)) p.push(ent(S.danados) + ' dañados'); if(ent(S.muertos)) p.push(ent(S.muertos) + ' muertos'); return p.length ? ' · ' + p.join(' · ') : ''; }
-  function pasos(){
-    var hechas = S.acts.filter(function(a){ return a.d; }).length;
-    var st = [
-      {id:'salida', t:'Salida', ok: !!(S.salida && S.kmIni !== '' && S.gasIni !== ''),
-        d: S.salida || S.kmIni ? [S.salida ? fmtTime(S.salida) : '', S.kmIni ? fmtNum(num(S.kmIni) || 0) + ' km' : '', S.gasIni !== '' ? 'gasolina ' + S.gasIni + '%' : ''].filter(Boolean).join(' · ') : 'Hora, kilometraje y gasolina'},
-      {id:'inv', t:'Inventario inicial', ok: S.ayer !== '' && (S.llego === 'no' || (S.llego === 'si' && llegaron() > 0)),
-        d: S.ayer !== '' && S.llego ? 'Hay ' + fmtNum(invHay()) + ' pollos para repartir' + (S.llego === 'si' ? ' · llegaron ' + fmtNum(llegaron()) : '') : 'Cuántos quedaban y si llegó carga'},
-      {id:'acts', t:'Actividades', ok: hechas === S.acts.length, d: hechas === 0 ? 'Palomea cada una cuando la termines' : hechas + ' de ' + S.acts.length + ' palomeadas'},
-      {id:'reg', t:'Regreso', ok: !!(S.regreso && S.kmFin !== '' && S.gasFin !== ''),
-        d: S.regreso || S.kmFin ? [S.regreso ? fmtTime(S.regreso) : '', S.kmFin ? fmtNum(num(S.kmFin) || 0) + ' km' : '', S.gasFin !== '' ? 'gasolina ' + S.gasFin + '%' : ''].filter(Boolean).join(' · ') : 'Hora, kilometraje y gasolina'},
-      {id:'invFin', t:'Inventario final', ok: S.vendidos !== '',
-        d: S.vendidos !== '' ? fmtNum(ent(S.vendidos)) + ' vendidos · quedan ' + fmtNum(invQuedan()) : 'Vendidos, repuestos y muertos en el trayecto'},
-      {id:'gastos', t:'Gastos y notas', ok: !!(S.gGas || S.gCom || S.otros.length), d: totalGastos() ? money.format(totalGastos()) + ' en gastos' : 'Gasolina, comida y otros'}
-    ];
-    var first = -1; for(var i = 0; i < st.length; i++){ if(!st[i].ok){ first = i; break; } }
-    st.forEach(function(s,i){ s.state = s.ok ? 'done' : (i === first ? 'now' : 'todo'); });
-    return st;
-  }
-
-  /* los seis datos de siempre, juntos en cuatro bloques y en el orden del día */
-  function bloques(){
-    var p = {}; pasos().forEach(function(s){ p[s.id] = s; });
-    var B = [{id:'antes', t:'Antes de salir', d:'Hora, kilometraje, gasolina y pollos', de:['salida','inv']}, {id:'regresar', t:'Al regresar', d:'Kilometraje, vendidos y los que quedan', de:['reg','invFin']},
-      {id:'acts', t:'Actividades', d:'Agua, bebederos, comida y limpieza', de:['acts']}, {id:'gastos', t:'Gastos', d:'Gasolina, comida y si pasó algo', de:['gastos']}];
-    var vacio = {salida:!(S.salida || S.kmIni !== '' || S.gasIni !== ''), inv:!(S.llego || S.danados || S.muertos), reg:!(S.regreso || S.kmFin !== '' || S.gasFin !== ''), invFin:S.vendidos === '', acts:S.acts.every(function(a){ return !a.d; }), gastos:!(totalGastos() || S.notas)};
-    var sig = false;
-    B.forEach(function(b){
-      b.ok = b.de.every(function(k){ return p[k].ok; }); b.empezado = b.de.some(function(k){ return !vacio[k]; });
-      if(b.id === 'acts' && b.empezado && !b.ok) b.d = p.acts.d;
-      else if(b.ok && b.id === 'antes') b.d = 'Llevas ' + fmtNum(invHay()) + ' pollos para repartir'; else if(b.ok && b.id === 'regresar') b.d = fmtNum(ent(S.vendidos)) + ' vendidos, quedan ' + fmtNum(invQuedan()); else if(b.ok) b.d = b.id === 'gastos' ? p.gastos.d : 'Todas hechas';
-      b.state = b.ok ? 'done' : (!sig ? 'now' : 'todo'); if(!b.ok) sig = true;
-      b.tag = b.ok ? 'Listo' : b.empezado ? 'Incompleto' : b.state === 'now' ? 'Sigue' : 'Falta';
-    });
-    return B;
-  }
-
   /* ---------- piezas de pantalla ---------- */
   function sub(k, t, atras){ return '<div class="sub"><button type="button" class="back" ' + (atras ? 'data-act="tab" data-v="' + atras + '" aria-label="Volver a días anteriores"' : 'data-act="home" aria-label="Volver al inicio"') + '>' + ic.back + '</button><div><div class="k">' + k + '</div><h1>' + t + '</h1></div></div>'; }
-  function dockOk(txt){ return '<div class="dock"><button type="button" class="btn dark" data-act="home">' + ic.ok + (txt || 'Listo, guardar') + '</button></div>'; }
-  function counter(k, t, d, red){
-    return '<div class="card' + (red ? ' redcard' : '') + '"><div class="counter"><label class="tx" for="c_' + k + '"><b>' + t + '</b><span>' + d + '</span></label>' +
-      '<button type="button" class="rb" data-act="inc" data-k="' + k + '" data-d="-1" aria-label="Restar uno">−</button>' +
-      '<input class="v" id="c_' + k + '" data-k="' + k + '" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S[k]) + '" autocomplete="off">' +
-      '<button type="button" class="rb ' + (red ? 'red' : 'plus') + '" data-act="inc" data-k="' + k + '" data-d="1" aria-label="Sumar uno">+</button></div>' +
-      '<p class="hint">Toca el número para escribirlo directo.</p></div>';
+  /* número dentro de una frase: vacío se ve como 0 */
+  function n(k, que){ return '<input class="v' + (ent(S[k]) ? '' : ' cero') + '" data-k="' + k + '" id="c_' + k + '" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="' + que + '" value="' + esc(S[k] === '' || S[k] == null ? '0' : S[k]) + '">'; }
+  function dato(t, campo, nota){ return '<div class="dato"><div class="tx"><b>' + t + '</b>' + (nota ? '<span>' + nota + '</span>' : '') + '</div>' + campo + '</div>'; }
+  function siNo(k, t){
+    return '<div class="dato"><div class="tx"><b>' + t + '</b></div><div class="sino" role="radiogroup" aria-label="' + t + '">' +
+      [['no','No'],['si','Sí']].map(function(m){ return '<button type="button" role="radio" aria-checked="' + (S[k] === m[0]) + '" data-act="sino" data-k="' + k + '" data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div></div>';
   }
-  function gasBar(k, label){
-    var v = S[k], unset = v === '' || v == null, p = unset ? 50 : v;
-    return '<div class="gas' + (unset ? ' unset' : '') + '" data-gas="' + k + '"><div class="hd"><label for="g_' + k + '"><span>' + label + '</span></label><b class="' + (unset ? 'unset' : '') + '" data-out="gas_' + k + '">' + (unset ? 'Mueve la barra' : gasTxt(v)) + '</b></div>' +
-      '<input type="range" id="g_' + k + '" data-k="' + k + '" min="0" max="100" step="10" value="' + p + '" style="--p:' + p + '%">' +
-      '<div class="ticks" aria-hidden="true"><span>Vacío</span><span>25%</span><span>50%</span><span>75%</span><span>Lleno</span></div></div>';
-  }
-
   /* ---------- pantallas ---------- */
   function vWelcome(){
     var actual = lsGet(NOMBRE);
@@ -816,108 +897,89 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       (actual ? '<button type="button" class="btn ghost" data-act="cancelName">Cancelar</button>' : '') + '</form></div>';
   }
   function vHome(){
-    var B = bloques(), faltan = B.filter(function(b){ return !b.ok; }).length, hoy = S.fecha === todayISO();
-    var h = PLR.cab('Mi día', fechaLarga(S.fecha), '<span data-nube>' + chipNube() + '</span>', '<div class="quedia" role="group" aria-label="¿De qué día es el reporte?"><button type="button" data-act="diaAyer" aria-pressed="' + (S.fecha === ayerISO()) + '">Ayer</button><button type="button" data-act="diaHoy" aria-pressed="' + hoy + '">Hoy</button></div>') + '<main>';
+    ponerCuenta();
+    var hoy = S.fecha === todayISO();
+    var h = PLR.cab('Mi reporte', fechaLarga(S.fecha), '<span data-nube>' + chipNube() + '</span>', '<div class="quedia" role="group" aria-label="¿De qué día es el reporte?"><button type="button" data-act="diaAyer" aria-pressed="' + (S.fecha === ayerISO()) + '">Ayer</button><button type="button" data-act="diaHoy" aria-pressed="' + hoy + '">Hoy</button></div>') + '<main>';
     if(!guardadoOk) h += '<div class="note red">' + ic.info + '<span>El teléfono no está guardando. Manda tu PDF antes de cerrar.</span></div>';
     if(preguntaAyer) h += '<div class="card"><h2>¿Lo que ya anotaste es de ayer?</h2><button type="button" class="btn dark" data-act="ayerPasar">Sí, pasarlo a ayer</button><button type="button" class="btn ghost" data-act="ayerNueva">No, abrir ayer en blanco</button><button type="button" class="btn ghost" data-act="ayerNo">Cancelar</button></div>';
     if(S.corrigiendo) h += '<div class="note red">' + ic.info + '<span>Este reporte es de <b>ayer, ' + fmtDate(S.fecha) + '</b>. Mándalo y luego toca <b>Hoy</b>: se guarda solo.' + (S.pasada ? ' <button type="button" class="lnkb" data-act="pasarAHoy">Era de hoy, regresarlo</button>' : '') + '</span></div>';
     else if(!hoy) h += '<div class="note red">' + ic.info + '<span>Estos datos son del <b>' + fmtDate(S.fecha) + '</b>. Si ya es otro día, toca <b>Hoy</b>.</span></div>';
     h += '<div class="install" id="install" hidden><div class="tx"><b>Instala la app</b><span id="installMsg">Ábrela con un toque y úsala sin señal.</span></div><button type="button" class="btn yel sm" id="btnInstall" hidden>Instalar</button><button type="button" class="x" id="installX" aria-label="Cerrar aviso">' + ic.x + '</button></div>';
-    B.forEach(function(b){ h += '<button type="button" class="step ' + b.state + '" style="min-height:104px" data-act="go" data-v="' + b.id + '"><span class="tx"><b style="font-size:22px;font-weight:900">' + b.t + '</b><span style="white-space:normal;font-size:15.5px">' + esc(b.d) + '</span></span><span class="tag">' + b.tag + '</span></button>'; });
-    if(S.corrigiendo) h += '<button type="button" class="btn ghost" data-act="terminarCorr">Guardar y volver a hoy</button>';
-    return h + '</main><div class="dock"><p class="hint" style="text-align:center;margin:0;font-size:15px">' + (faltan ? (faltan === 1 ? 'Te falta 1 cosa' : 'Te faltan ' + faltan + ' cosas') : 'Ya está todo') + '</p><button type="button" class="btn ' + (faltan ? 'dark' : 'yel') + '" data-act="go" data-v="enviar">' + ic.send + 'Terminar el día</button></div>';
-  }
-  function vAntes(){
-    return sub('Lo llenas antes de irte','Antes de salir') + '<main><h2 class="h2">El camión</h2><div class="card"><div class="grid2">' +
-      '<label class="f" for="salida">Hora de salida<input class="in" type="time" id="salida" data-k="salida" value="' + esc(S.salida) + '"></label>' +
-      '<label class="f" for="kmIni">Kilometraje<input class="in" id="kmIni" data-k="kmIni" inputmode="numeric" placeholder="Ej. 123607" value="' + esc(S.kmIni) + '"></label></div>' +
-      gasBar('gasIni', 'Gasolina al salir') + '</div><h2 class="h2">Los pollos</h2>' + vInv();
-  }
-  function vInv(){
-    var hs = hist(), ult = hs.length ? hs[hs.length-1] : null;
-    var h = '<div class="card"><label class="f" for="ayer" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">¿Cuántos pollos quedaban ayer?</span>' +
-      (ult && S.ayer !== '' ? 'Lo puso la app con lo que quedó el ' + fmtDate(ult.fecha) + '. Si no es así, corrígelo.' : 'Escribe cuántos quedaron al terminar el día anterior.') +
-      '<input class="in big" id="ayer" data-k="ayer" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.ayer) + '"></label></div>' +
-      '<div class="card"><h2>¿Llegó camión hoy?</h2><div class="choice yesno" role="radiogroup" aria-label="¿Llegó camión hoy?">' +
-      '<button type="button" role="radio" aria-checked="' + (S.llego === 'si') + '" data-act="llego" data-v="si">Sí</button>' +
-      '<button type="button" role="radio" aria-checked="' + (S.llego === 'no') + '" data-act="llego" data-v="no">No</button></div>';
-    if(S.llego === 'si'){
-      h += '<div class="grid2">' +
-        '<label class="f" for="rejas" style="font-size:16px">Rejas que llegaron<input class="in big" id="rejas" data-k="rejas" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.rejas) + '"></label>' +
-        '<label class="f" for="porReja" style="font-size:16px">Pollos por reja<input class="in big" id="porReja" data-k="porReja" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.porReja) + '"></label></div>' +
-        '<div data-out="llegaron">' + llegaronHtml() + '</div>';
-    }
-    h += '</div>' + counter('danados', 'Pollos con detalle o dañados', 'Golpeados, lastimados o enfermos', false) +
-      counter('muertos', 'Pollos muertos antes de salir', 'Los que se mueren aquí. Los del camino van en Al regresar', true) +
-      '<div class="total" data-out="hayBox"' + (S.llego ? '' : ' hidden') + '><span>Hay para repartir hoy</span><b data-out="hay">' + fmtNum(invHay()) + '</b></div>' +
-      '<p class="hint" style="margin:0 4px">En <b>Al regresar</b> anotas vendidos, repuestos y muertos en el trayecto, y la app te dice cuántos quedan.</p>';
-    if(hs.length){
-      h += '<h2 class="h2">Días anteriores</h2><div class="card" style="gap:0">';
-      hs.slice(-7).reverse().forEach(function(d){
-        h += '<div class="chk" style="font-size:15px"><span>' + fmtDate(d.fecha) + (d.llegaron ? ' · llegaron ' + fmtNum(d.llegaron) : '') + (d.vendidos != null ? ' · vendidos ' + fmtNum(d.vendidos) : '')  + '</span><b>' + (d.quedan != null ? fmtNum(d.quedan) : '—') + '</b></div>';
-      });
-      h += '</div><p class="hint" style="margin:0 4px">El número de la derecha es cuántos quedaron ese día.</p>';
-    }
-    return h + '</main>' + dockOk();
-  }
-  function llegaronHtml(){
-    if(S.rejas === '' || S.porReja === '') return '<div class="calc">Escribe las rejas y cuántos pollos trae cada una</div>';
-    return '<div class="total"><span>' + fmtNum(ent(S.rejas)) + ' rejas × ' + fmtNum(ent(S.porReja)) + ' = llegaron</span><b>' + fmtNum(llegaron()) + '</b></div>';
-  }
-  function vActs(){
-    var hechas = S.acts.filter(function(a){ return a.d; }).length;
-    var h = sub('Al volver de la ruta','Actividades') + '<main>' +
-      '<div class="note' + (hechas ? '' : ' red') + '">' + ic.info + '<span><b>Palomea ✓ cada actividad cuando la termines.</b> Toca el cuadrito o el nombre. Lo que no esté palomeado sale en el reporte como NO hecho.</span></div>' +
-      '<div class="card" style="gap:0">';
-    S.acts.forEach(function(a,i){
-      h += '<div class="chk"><input type="checkbox" id="act' + i + '" data-acti="' + i + '"' + (a.d ? ' checked' : '') + '><label for="act' + i + '" style="flex:1;min-width:0">' + esc(a.n) + '</label>' +
-        (a.c ? '<button type="button" class="x" data-act="delAct" data-i="' + i + '" aria-label="Quitar ' + esc(a.n) + '">' + ic.x + '</button>' : '') + '</div>';
-    });
-    h += '</div><form class="addrow" id="fAct"><label for="newAct" class="sr">Otra actividad</label><input class="in" id="newAct" placeholder="Otra actividad…" autocomplete="off"><button type="submit" class="btn dark sm">Agregar</button></form></main>';
-    return h + dockOk();
-  }
-  function kmCalcHtml(){
-    var ki = num(S.kmIni), kf = num(S.kmFin), m = routeMinutes(), out = '';
-    if(ki != null && kf != null){ var d = kf - ki; out += d < 0 ? '<div class="calc warn">El kilometraje de regreso es menor que el de salida</div>' : '<div class="calc">' + fmtNum(d) + ' km recorridos</div>'; }
-    if(m != null) out += '<div class="calc">' + Math.floor(m/60) + ' h ' + (m%60) + ' min en ruta</div>';
-    if(S.gasIni !== '' && S.gasFin !== ''){ var g = S.gasIni - S.gasFin; out += '<div class="calc">' + (g >= 0 ? 'Se usó ' + g + '% del tanque' : 'Se cargó ' + (-g) + '% de tanque en el camino') + '</div>'; }
-    return out;
-  }
-  function vRegresar(){
-    return sub('Lo llenas al volver','Al regresar') + '<main><h2 class="h2">El camión</h2><div class="card"><div class="grid2">' +
-      '<label class="f" for="regreso">Hora de regreso<input class="in" type="time" id="regreso" data-k="regreso" value="' + esc(S.regreso) + '"></label>' +
-      '<label class="f" for="kmFin">Kilometraje<input class="in" id="kmFin" data-k="kmFin" inputmode="numeric" placeholder="Ej. 123812" value="' + esc(S.kmFin) + '"></label></div>' +
-      gasBar('gasFin', 'Gasolina al regresar') + '<div data-out="kmCalc" style="display:flex;flex-direction:column;gap:8px">' + kmCalcHtml() + '</div></div>' +
-      '<h2 class="h2">Los pollos</h2><div class="note">' + ic.info + '<span>Pregúntale al cargador cuántos pollos se vendieron y cuántos se repusieron.</span></div>' +
-      '<div class="total"><span>Había para repartir hoy</span><b>' + fmtNum(invHay()) + '</b></div>' +
-      '<div class="card"><label class="f" for="vendidos" style="font-size:16px"><span style="font-size:19px;font-weight:900;color:var(--ink)">Pollos vendidos</span>' +
-      '<input class="in big" id="vendidos" data-k="vendidos" inputmode="numeric" pattern="[0-9]*" placeholder="0" value="' + esc(S.vendidos) + '"></label></div>' +
-      counter('repuestos', 'Pollos repuestos', 'Los que se repusieron a clientes', false) +
-      counter('muertosRuta', 'Pollos muertos en el camino', 'Los que se murieron en la ruta', true) +
-      '<div data-out="quedanBox">' + quedanHtml() + '</div></main>' + dockOk();
-  }
-  function quedanHtml(){
-    if(S.vendidos === '') return '';
-    var q = invQuedan();
-    return '<div class="calc" style="background:var(--soft)">' + fmtNum(invHay()) + ' para repartir − ' + fmtNum(ent(S.vendidos)) + ' vendidos − ' + fmtNum(ent(S.repuestos)) + ' repuestos − ' + fmtNum(ent(S.muertosRuta)) + ' muertos en el trayecto</div>' +
-      (q < 0 ? '<div class="calc warn">Salen más pollos de los que había. Revisa los números.</div>' : '<div class="total"><span>Quedan</span><b>' + fmtNum(q) + '</b></div>');
-  }
-  function vGastos(){
-    var h = sub('Del día','Gastos') + '<main><div class="card"><h2>Gastos</h2><div class="grid2">' +
-      '<label class="f" for="gGas">Gasolina<span class="money"><input class="in" id="gGas" data-k="gGas" inputmode="decimal" placeholder="0" value="' + esc(S.gGas) + '"></span></label>' +
-      '<label class="f" for="gCom">Comida<span class="money"><input class="in" id="gCom" data-k="gCom" inputmode="decimal" placeholder="0" value="' + esc(S.gCom) + '"></span></label></div>';
+    h += '<h2 class="h2">Horario</h2><div class="card">' + dato('Hora de salida', hora('salida', 'Hora de salida')) + dato('Hora de regreso', hora('regreso', 'Hora de regreso')) + '</div>';
+    h += '<h2 class="h2">Galera</h2><div class="card">' +
+      dato('Pollos que había ayer', n('ayer', 'Pollos que había ayer en la galera'), deAyerTxt()) +
+      dato('Pollos muertos en la galera', n('muertosGalera', 'Pollos muertos en la galera'), 'Sin contar los que tenían detalle') + '</div>';
+    h += '<h2 class="h2">Descarga</h2><div class="card">' + siNo('llego', '¿Hubo descarga?') +
+      (hayDescarga() ? '<div class="mas">' + dato('Número de rejas', n('rejas', 'Número de rejas')) + dato('Pollos por reja', n('porReja', 'Pollos por reja')) + '<div data-out="llegaron">' + llegaronHtml() + '</div>' +
+        dato('Pollos muertos en la descarga', n('descMuertos', 'Pollos muertos en la descarga')) + dato('Pollos con detalle en la descarga', n('descDetalle', 'Pollos con detalle en la descarga')) + '</div>' : '') + '</div>';
+    h += '<h2 class="h2">Ruta</h2><div class="card">' +
+      dato('Pollos vendidos + repuestos', n('salieron', 'Pollos vendidos y repuestos'), 'De la hoja del cargador') + dato('Pollos muertos en la ruta', n('muertos', 'Pollos muertos en la ruta')) + '</div>';
+    h += '<h2 class="h2">Pollos con detalle</h2><div class="card">' + dato('Pollos con detalle que había ayer', n('detAyer', 'Pollos con detalle que había ayer'), deDetTxt()) +
+      siNo('detMas', '¿Hoy hubo más?') + (S.detMas === 'si' ? '<div class="mas">' + dato('¿Cuántos más?', n('detalle', 'Pollos nuevos con detalle'), 'Sin contar los de la descarga') + '</div>' : '') +
+      siNo('detBaja', '¿Se murió o salió alguno?') + (S.detBaja === 'si' ? '<div class="mas">' + dato('Se murieron', n('detMuertos', 'Con detalle que se murieron')) + dato('Se vendieron', n('detVendidos', 'Con detalle que se vendieron')) + dato('Se tiraron, regalaron o comieron', n('detOtros', 'Con detalle que se tiraron, regalaron o comieron')) + '</div>' : '') +
+      '<div data-out="siguen">' + siguenHtml() + '</div></div>';
+    h += '<div data-out="espera">' + esperaHtml() + '</div>';
+    h += '<h2 class="h2">Conteo físico</h2><div class="card' + (faltaConteo ? ' faltac' : '') + '" id="cConteo">' +
+      '<div class="choice" role="radiogroup" aria-label="Cómo sacaste el número">' + [['uno','Los conté uno por uno'],['cuenta','Son muchos, usar la cuenta']].map(function(m){ return '<button type="button" role="radio" aria-checked="' + (S.modo === m[0]) + '" data-act="modo" data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
+      (S.modo === 'cuenta' ? '' : dato('Hoy quedaron', '<input class="v ancho" id="conteo" data-k="conteo" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Pollos que quedaron hoy en la galera" value="' + esc(S.conteo) + '">', 'Todos los vivos, también los de detalle')) +
+      '<div data-out="dif">' + difHtml() + '</div><div data-out="falta" role="alert">' + faltaHtml() + '</div>' +
+      '<label class="sr" for="conteoNota">Nota del conteo</label><input class="in" id="conteoNota" data-k="conteoNota" autocomplete="off" placeholder="Nota (opcional)" value="' + esc(S.conteoNota) + '"></div>';
+    h += '<h2 class="h2">Gastos</h2><div class="card"><div class="grid2">' +
+      '<label class="f" for="gGas">Gasolina<span class="money"><input class="in" id="gGas" data-k="gGas" inputmode="decimal" autocomplete="off" value="' + esc(S.gGas === '' ? '0' : S.gGas) + '"></span></label>' +
+      '<label class="f" for="gCom">Comida<span class="money"><input class="in" id="gCom" data-k="gCom" inputmode="decimal" autocomplete="off" value="' + esc(S.gCom === '' ? '0' : S.gCom) + '"></span></label></div>';
     S.otros.forEach(function(o,i){
       h += '<div class="addrow"><label for="oc' + i + '" class="sr">Concepto</label><input class="in" id="oc' + i + '" placeholder="¿En qué?" data-oi="' + i + '" data-of="c" value="' + esc(o.c) + '">' +
         '<span class="money" style="width:120px;flex:none"><label for="om' + i + '" class="sr">Monto</label><input class="in" id="om' + i + '" inputmode="decimal" placeholder="0" data-oi="' + i + '" data-of="m" value="' + esc(o.m) + '"></span>' +
         '<button type="button" class="x" data-act="delOther" data-i="' + i + '" aria-label="Quitar gasto" style="width:48px;height:48px">' + ic.x + '</button></div>';
     });
-    h += '<button type="button" class="btn dashed" data-act="addOther">+ Otro gasto</button>' +
-      '<div class="total"><span>Total del día</span><b data-out="total">' + money.format(totalGastos()) + '</b></div></div>' +
-      '<div class="card"><label for="notas" style="font-size:19px;font-weight:900">¿Pasó algo hoy?</label><textarea class="in" id="notas" data-k="notas" placeholder="Ej. Se reparó una pieza del carro…">' + esc(S.notas) + '</textarea></div></main>';
-    return h + dockOk();
+    h += '<button type="button" class="btn dashed" data-act="addOther">+ Otro gasto</button></div>';
+    h += '<h2 class="h2">Incidencias</h2><div class="card"><h2>¿Pasó algo hoy?</h2><div class="choice" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="Tipo de incidencia">' +
+      TIPOS.map(function(t){ return '<button type="button" role="checkbox" aria-checked="' + (S.tipos.indexOf(t) >= 0) + '" data-act="tipo" data-v="' + t + '">' + t + '</button>'; }).join('') + '</div>' +
+      '<label for="notas" class="sr">Cuenta qué pasó</label><textarea class="in" id="notas" data-k="notas" placeholder="Cuenta qué pasó. Si no pasó nada, déjalo vacío.">' + esc(S.notas) + '</textarea></div>';
+    h += '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>';
+    if(S.corrigiendo) h += '<button type="button" class="btn ghost" data-act="terminarCorr">Guardar y volver a hoy</button>';
+    return h + '</main><div class="dock"><button type="button" class="btn yel" data-act="pdf">' + ic.send + (S.enviada ? 'Volver a mandar reporte' : 'Mandar reporte') + '</button></div>';
   }
+  var TIPOS = ['Falla del carro', 'Camino o retraso', 'Falta material', 'Otro'], faltaConteo = false;
+  function hora(k, t){ return '<input class="in" type="time" id="' + k + '" data-k="' + k + '" aria-label="' + t + '" value="' + esc(S[k]) + '">'; }
+  function llegaronHtml(){ return '<div class="calc tot"><span>Total de pollos</span><b>' + fmtNum(llegaron()) + '</b></div>'; }
+  function deDetTxt(){ var u = ultimoDetalle(); return u ? 'Se pone solo, del reporte del ' + fmtDate(u.fecha).slice(0,5) : 'Escríbelo solo la primera vez'; }
+  function hayDet(){ return ent(S.detAyer) + detNuevos() + ent(S.detMuertos) + ent(S.detVendidos) + ent(S.detOtros) > 0; }
+  function siguenHtml(){
+    if(!hayDet()) return '';
+    var n = detSiguen();
+    return n < 0 ? '<div class="note red">' + ic.info + '<span><b>No sale la cuenta.</b> Anotaste más pollos con detalle de los que había.</span></div>' : '<div class="calc tot"><span>Siguen con detalle</span><b>' + fmtNum(n) + '</b></div>';
+  }
+  function deAyerTxt(){ var u = ultimoConteo(); return u ? 'Se pone solo, del reporte del ' + fmtDate(u.fecha).slice(0,5) : 'Escríbelo solo la primera vez'; }
+  function esperaHtml(){
+    var e = esperado();
+    if(e < 0) return '<div class="note red">' + ic.info + '<span><b>La cuenta no sale.</b> Salieron más pollos de los que había. ¿Hubo descarga hoy?</span></div>';
+    return '<div class="card" style="background:var(--dark);color:var(--on-dark)"><div class="counter"><div class="tx"><b>Deberían quedar</b>' + (detSiguen() > 0 ? '<span style="color:inherit;opacity:.8">' + fmtNum(detSiguen()) + ' con detalle</span>' : '') + '</div><b style="font-size:36px;font-weight:900">' + fmtNum(e) + '</b></div></div>' +
+      (ent(S.salieron) ? '' : '<p class="hint" style="margin:8px 4px 0">Los pollos vendidos + repuestos están en 0. Si hubo ventas, cámbialo arriba.</p>');
+  }
+  function difHtml(){
+    var e = esperado();
+    if(S.modo === 'cuenta') return S.conteo !== '' ? '<div class="calc">Se manda ' + fmtNum(ent(S.conteo)) + ' pollos, sacados de la cuenta.</div>' : '<div class="note red">' + ic.info + '<span>Primero corrige la cuenta de arriba.</span></div>';
+    if(S.conteo === '' || e == null || e < 0) return '';
+    var d = ent(S.conteo) - e;
+    return d === 0 ? '<div class="note verde">' + ic.ok + '<span><b>Cuadra</b> con la cuenta.</span></div>' : '<div class="note red">' + ic.info + '<span><b>' + difTxt(d) + '</b> contra la cuenta. Cuenta otra vez. Si sigue igual, explícalo en la nota.</span></div>';
+  }
+  function faltaHtml(){ return faltaConteo && S.conteo === '' ? '<div class="note red">' + ic.info + '<span>' + (S.modo === 'cuenta' ? 'Falta corregir la cuenta.' : 'Falta contar los pollos de la galera.') + ' <button type="button" class="lnkb" data-act="sinConteo">No se pudo contar, mandar así</button></span></div>' : ''; }
   function v(x, suf){ return (x === '' || x == null) ? '—' : x + (suf || ''); }
   function resumen(){
+    if(esV4(S)){
+      var R = ['*CONTROL OPERATIVO* – ' + fmtDate(S.fecha), 'Chofer: ' + v(S.chofer || lsGet(NOMBRE) || ''), '', '*Ruta*'], mm = routeMinutes();
+      R.push('Salida: ' + fmtTime(S.salida) + '  |  Regreso: ' + fmtTime(S.regreso) + (mm != null ? '  |  ' + Math.floor(mm/60) + ' h ' + (mm%60) + ' min' : ''));
+      var es = esperado(), va = function(x){ return fmtNum(ent(x)); };
+      if(hayDescarga()) R.push('', '*Descarga*', ent(S.rejas) + ' rejas de ' + ent(S.porReja) + ' = ' + fmtNum(llegaron()) + ' pollos', 'Muertos: ' + ent(S.descMuertos) + '  |  Con detalle: ' + ent(S.descDetalle));
+      if(ent(S.detAyer) || detNuevos()) R.push('', '*Pollos con detalle*', 'Había: ' + va(S.detAyer) + '  |  Nuevos: ' + detNuevos() + '  |  Murieron: ' + ent(S.detMuertos) + '  |  Vendidos: ' + ent(S.detVendidos) + (ent(S.detOtros) ? '  |  ' + 'Tirados, regalados o comidos: ' + ent(S.detOtros) : ''), 'Siguen: ' + detSiguen());
+      R.push('', '*Galera*', 'Quedaban del día anterior: ' + va(S.ayer), 'Descargados hoy: ' + (fmtNum(llegaron())), 'Pollos vendidos + repuestos: ' + va(S.salieron), 'Muertos: ' + muertosHoy() + (muertosHoy() ? ' (' + [['descarga', hayDescarga() ? ent(S.descMuertos) : 0], ['ruta', ent(S.muertos)], ['galera', ent(S.muertosGalera)], ['con detalle', ent(S.detMuertos)]].filter(function(m){ return m[1]; }).map(function(m){ return m[1] + ' ' + m[0]; }).join(', ') + ')' : ''));
+      R.push('Deberían quedar: ' + (es != null ? fmtNum(es) : '-'), '*Conteo físico: ' + (S.conteo === '' ? 'No se contó' : S.modo === 'cuenta' ? 'No se contó, va la cuenta' : fmtNum(ent(S.conteo)) + (es != null ? ' (' + difTxt(ent(S.conteo) - es) + ')' : '')) + '*');
+      if(String(S.conteoNota || '').trim()) R.push('Nota: ' + String(S.conteoNota).trim());
+      R.push('', '*Gastos*'); filasGasto().forEach(function(g){ R.push(g[0] + ': ' + g[1]); }); R.push('*Total: ' + money.format(totalGastos()) + '*');
+      R.push('', '*Incidencias*', incidencias() || 'Sin incidencias');
+      return R.join('\n');
+    }
     var L = [], nombre = S.chofer || lsGet(NOMBRE) || '';
     L.push('*CONTROL OPERATIVO* – ' + fmtDate(S.fecha));
     L.push('Chofer: ' + v(nombre)); L.push('');
@@ -944,17 +1006,6 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     if(String(S.notas || '').trim()){ L.push(''); L.push('*Notas*'); L.push(S.notas.trim()); }
     return L.join('\n');
   }
-  function vEnviar(){
-    var falta = bloques().filter(function(b){ return !b.ok; });
-    return sub('Último paso','Revisa y manda') + '<main>' +
-      (S.acts.every(function(a){ return !a.d; }) ? '<div class="note red">' + ic.info + '<span>No palomeaste ninguna actividad. Si sí las hiciste, <button type="button" data-act="go" data-v="acts" style="border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline">márcalas aquí</button> antes de enviar.</span></div>' : '') +
-      (falta.length ? '<div class="note">' + ic.info + '<span>Toca lo que falte para llenarlo. También puedes mandarlo así.</span></div>' : '') + bloques().map(function(b){ return '<button type="button" class="step ' + (b.ok ? 'done' : 'now') + '" data-act="go" data-v="' + b.id + '"><span class="tx"><b>' + b.t + '</b></span><span class="tag">' + (b.ok ? 'Listo' : b.empezado ? 'Incompleto' : 'Falta') + '</span></button>'; }).join('') +
-      '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>' +
-      '<div id="envEstado">' + (window.NUBEC && NUBEC.estado().activa && S.enviadaNube ? '<div class="note verde">' + ic.ok + '<span><b>Ya enviado</b> a Pollos La Roca. Si cambiaste algo, vuelve a enviarlo.</span></div>' : '') + '</div>' +
-      '<details class="card"><summary style="font-size:18px;font-weight:800;min-height:44px;padding-top:10px;cursor:pointer">Ver el reporte completo</summary><pre class="res" id="resumen">' + esc(resumen()) + '</pre></details></main>' +
-      (window.NUBEC && NUBEC.estado().activa ? '<div class="dock"><button type="button" class="btn yel" data-act="enviarNube" id="envSi">' + ic.send + (S.enviadaNube ? 'Volver a enviar' : 'Enviar a Pollos La Roca') + '</button>' +
-        '<div class="row2"><button type="button" class="btn ghost" data-act="pdf">' + ic.pdf + 'PDF</button><button type="button" class="btn ghost" data-act="wa">WhatsApp</button></div></div>' : botonesEnvio(true));
-  }
   function botonesEnvio(conPdf){
     return '<div class="dock">' + (conPdf ? '<button type="button" class="btn yel" data-act="pdf">' + ic.pdf + 'Enviar PDF</button>' : '') +
       '<div class="row2"><button type="button" class="btn ' + (conPdf ? 'ghost' : 'yel') + '" data-act="wa">' + (conPdf ? 'Por WhatsApp' : ic.send + 'WhatsApp') + '</button>' +
@@ -974,7 +1025,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     var it = buscarDia(diaSel); if(!it){ view = 'historial'; return vHist(); }
     return sub(it.tipo === 'hoy' ? 'Hoja de hoy' : 'Días anteriores', fechaLarga(it.fecha), 'historial') + '<main>' +
       (it.tipo === 'inv' ? '<div class="note">' + ic.info + '<span>De este día solo quedó guardado el inventario. Desde esta versión se guarda la hoja completa de cada día.</span></div>' : '') +
-      (it.tipo === 'hoy' ? '<div class="note">' + ic.info + '<span>Esta es la hoja en curso. Para cambiarla, ve a <b>Mi día</b>.</span></div>' : '') +
+      (it.tipo === 'hoy' ? '<div class="note">' + ic.info + '<span>Esta es la hoja en curso. Para cambiarla, ve a <b>Mi reporte</b>.</span></div>' : '') +
       '<div class="note" id="waHelp" hidden>' + ic.info + '<span id="waHelpTxt"></span></div>' +
       '<pre class="res">' + esc(textoDia(it)) + '</pre>' +
       (it.tipo !== 'hoja' ? '' : it.fecha >= ayerISO() ? '<button type="button" class="btn dashed" data-act="corregir">Corregir este día</button>' : '<p class="hint">Solo se puede cambiar el reporte de hoy o el de ayer. Este lo puedes volver a mandar.</p>') + '</main>' +
@@ -1030,7 +1081,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     var out = [];
     function una(d, cambio){
       if(!d || !d.fecha || !hojaUsada(d)) return;
-      var r = conHoja(d, function(){ var ki = num(S.kmIni), kf = num(S.kmFin); return {vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, quedan:invQuedan(), gastos:totalGastos(), km:ki != null && kf != null ? kf - ki : null}; });
+      var r = conHoja(d, function(){ if(esV4(S)) return {vendidos:null, quedan:S.conteo !== '' ? ent(S.conteo) : null, gastos:totalGastos(), km:null}; var ki = num(S.kmIni), kf = num(S.kmFin); return {vendidos:S.vendidos !== '' ? ent(S.vendidos) : null, quedan:invQuedan(), gastos:totalGastos(), km:ki != null && kf != null ? kf - ki : null}; });
       var h = JSON.parse(JSON.stringify(d)); delete h.corrigiendo; h.chofer = h.chofer || lsGet(NOMBRE) || '';
       out.push({f:d.fecha, h:h, cambio:d.cambio || cambio || 1, resumen:r});
     }
@@ -1058,7 +1109,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     if(pideEntrar()){ $app.className = ''; if(NUBEC.esperando()){ $app.innerHTML = '<div class="welcome" style="align-items:center;text-align:center;justify-content:center"><div class="logo">' + ic.chick + '</div><p>Abriendo…</p></div>'; ultimaVista = 'abriendo'; return; } $app.innerHTML = vEntrar(); ultimaVista = 'entrar'; return; }
     var nombre = lsGet(NOMBRE), h;
     if(!nombre || editName) h = vWelcome();
-    else h = (({home:vHome, config:vConfig, historial:vHist, dia:vDia, antes:vAntes, salida:vAntes, inv:vAntes, acts:vActs, regresar:vRegresar, reg:vRegresar, invFin:vRegresar, gastos:vGastos, enviar:vEnviar})[view || 'home'] || vHome)();
+    else h = (({home:vHome, config:vConfig, historial:vHist, dia:vDia})[view || 'home'] || vHome)();
     $app.className = '';
     $app.innerHTML = h;
     var clave = (!nombre || editName) ? 'bienvenida' : view;
@@ -1069,30 +1120,24 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     }
     var f = $app.querySelector('[data-focus]'); if(f) f.focus();
     if(view === 'home' && nombre && !editName) prepararInstalar();
-    if(view === 'enviar' || view === 'dia') cargarPDF().catch(function(){});
+    if(view === 'home' || view === 'dia') cargarPDF().catch(function(){});
     guardarVista();
   }
   function ir(v){ view = v; render(); window.scrollTo(0,0); }
   function abrirMenu(){
-    PLR.menu({titulo:lsGet(NOMBRE) || 'Chofer', sub:'Chofer, Pollos La Roca', cur:view, items:[['home','Mi día','Lo que toca hoy'],['historial','Días anteriores','Ver o volver a mandar'],['config','Letra y pantalla','Letra más grande y tu nombre'],['nuevo','Empezar hoja nueva','Guarda esta y abre una en blanco']], pie:['cargador','Cambiar a cargador']}, function(v){
+    PLR.menu({titulo:lsGet(NOMBRE) || 'Chofer', sub:'Chofer, Pollos La Roca', cur:view, items:[['home','Mi reporte','Lo de hoy'],['historial','Días anteriores','Ver o volver a mandar'],['config','Letra y pantalla','Letra más grande y tu nombre']], pie:['cargador','Cambiar a cargador']}, function(v){
       if(v === 'cargador'){ lsSet('pollos-app', 'cargador'); location.href = '../cargador/'; }
-      else if(v === 'nuevo') nuevaHoja(); else ir(v);
+      else ir(v);
     });
   }
-  function nuevaHoja(){
-    if(S.corrigiendo){ toast('Primero toca Hoy para terminar el reporte de ayer'); return; }
-    var q = invQuedan();
-    if(!confirm('¿Empezar una hoja nueva? Esta se guarda en Días anteriores y empiezas una en blanco.' + (q != null ? ' Los ' + fmtNum(q) + ' pollos que quedan pasan a la nueva.' : ''))) return;
-    archivarYEmpezar(); ir('home'); toast('Hoja nueva lista');
-  }
-
   /* ---------- salidas calculadas sin redibujar ---------- */
   function out(name, html, isHtml){ var el = $app.querySelector('[data-out="' + name + '"]'); if(!el) return null; if(isHtml) el.innerHTML = html; else if(html != null) el.textContent = html; return el; }
-  function refrescar(){
-    if(view === 'antes' || view === 'inv' || view === 'salida'){ out('hay', fmtNum(invHay())); out('llegaron', llegaronHtml(), true); }
-    if(view === 'regresar' || view === 'reg' || view === 'invFin') out('kmCalc', kmCalcHtml(), true);
-    if(view === 'regresar' || view === 'reg' || view === 'invFin') out('quedanBox', quedanHtml(), true);
-    if(view === 'gastos') out('total', money.format(totalGastos()));
+  function refrescar(k){
+    if(view !== 'home') return;
+    out('llegaron', llegaronHtml(), true);
+    out('siguen', siguenHtml(), true);
+    out('espera', esperaHtml(), true); out('dif', difHtml(), true);
+    if(k === 'conteo' || S.modo === 'cuenta'){ if(S.conteo !== ''){ S.sinConteo = false; faltaConteo = false; var c = document.getElementById('cConteo'); if(c) c.classList.remove('faltac'); } out('falta', faltaHtml(), true); }
   }
 
   /* ---------- copiar y WhatsApp ---------- */
@@ -1138,14 +1183,15 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     else if(a === 'dia'){ diaSel = b.dataset.id; ir('dia'); }
     else if(a === 'editName'){ editName = true; render(); }
     else if(a === 'cancelName'){ editName = false; render(); }
-    else if(a === 'inc'){
-      var k = b.dataset.k, n = Math.max(0, ent(S[k]) + (+b.dataset.d));
-      S[k] = String(n); save();
-      $app.querySelectorAll('input[data-k="' + k + '"]').forEach(function(i){ i.value = n; });
-      refrescar();
+    else if(a === 'sino'){
+      var ks = b.dataset.k, vs = b.dataset.v; if(S[ks] === vs) return; S[ks] = vs;
+      if(vs === 'no') ({llego:['rejas','descMuertos','descDetalle'], detMas:['detalle'], detBaja:['detMuertos','detVendidos','detOtros']})[ks].forEach(function(x){ S[x] = ''; });
+      ponerCuenta(); save(); var ys = window.scrollY; render(); window.scrollTo(0, ys);
+      var bs = $app.querySelector('[data-act="sino"][data-k="' + ks + '"][data-v="' + vs + '"]'); if(bs) bs.focus({preventScroll:true});
     }
-    else if(a === 'llego'){ S.llego = b.dataset.v; save(); render(); if(S.llego === 'si'){ var p = document.getElementById('rejas'); if(p && !p.value) p.focus(); } }
-    else if(a === 'delAct'){ S.acts.splice(+b.dataset.i, 1); save(); render(); }
+    else if(a === 'modo'){ if(S.modo !== b.dataset.v){ S.modo = b.dataset.v; S.conteo = ''; faltaConteo = false; ponerCuenta(); save(); var yy = window.scrollY; render(); window.scrollTo(0, yy); } }
+    else if(a === 'tipo'){ var it = S.tipos.indexOf(b.dataset.v); if(it >= 0) S.tipos.splice(it, 1); else S.tipos.push(b.dataset.v); save(); b.setAttribute('aria-checked', String(it < 0)); }
+    else if(a === 'sinConteo'){ S.sinConteo = true; faltaConteo = false; save(); if(enviarPDF(S)) marcarEnviado(); render(); }
     else if(a === 'addOther'){ S.otros.push({c:'', m:''}); save(); render(); var ins = $app.querySelectorAll('input[data-of="c"]'); if(ins.length) ins[ins.length-1].focus(); }
     else if(a === 'delOther'){ S.otros.splice(+b.dataset.i, 1); save(); render(); }
     else if(a === 'diaAyer'){
@@ -1169,6 +1215,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     else if(a === 'pdf'){
       var itP = view === 'dia' ? buscarDia(diaSel) : null;
       var datos = itP && itP.tipo !== 'inv' ? itP.data : S;
+      if(datos === S && S.conteo === '' && !S.sinConteo){ faltaConteo = true; render(); var cc = document.getElementById('cConteo'); if(cc) cc.scrollIntoView({block:'start'}); var ci = document.getElementById('conteo'); if(ci) ci.focus({preventScroll:true}); return; }
       if(enviarPDF(datos)) marcarEnviado();
     }
     else if(a === 'copy'){ copyText(textoActual(), function(ok){ if(ok) marcarEnviado(); toast(ok ? 'Resumen copiado' : 'No se pudo copiar'); }); }
@@ -1188,25 +1235,26 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     var t = e.target;
     if(t.dataset.k){
       var k = t.dataset.k;
-      if(t.type === 'range'){
-        S[k] = +t.value; t.style.setProperty('--p', t.value + '%');
-        var box = t.closest('.gas'); box.classList.remove('unset');
-        var o = out('gas_' + k, gasTxt(S[k])); if(o) o.classList.remove('unset');
-      } else if(t.classList.contains('v')){
+      if(t.classList.contains('v')){
         var limpio = t.value.replace(/[^0-9]/g, ''); if(limpio !== t.value) t.value = limpio; S[k] = limpio;
         $app.querySelectorAll('input[data-k="' + k + '"]').forEach(function(i){ if(i !== t) i.value = limpio; });
       } else S[k] = t.value;
-      if(k === 'porReja' && S.porReja !== '') lsSet(PORREJA, S.porReja);
-      save(); refrescar(); return;
+      if(k === 'conteo'){ S[k] = t.value.replace(/[^0-9]/g, ''); if(S[k] !== t.value) t.value = S[k]; }
+      if(k === 'ayer') S.ayerTocado = S.ayer !== '';
+      if(k === 'detAyer') S.detAyerTocado = S.detAyer !== '';
+      ponerCuenta();
+      save(); refrescar(k); return;
     }
-    if(t.dataset.oi != null){ S.otros[+t.dataset.oi][t.dataset.of] = t.value; save(); refrescar(); }
+    if(t.dataset.oi != null){ S.otros[+t.dataset.oi][t.dataset.of] = t.value; save(); }
   });
-  document.addEventListener('change', function(e){
-    var t = e.target;
-    if(t.dataset.acti != null){ S.acts[+t.dataset.acti].d = t.checked; save(); }
+  /* al salir de un número vacío se ve lo que quedó guardado: 0 o el dato que se pone solo */
+  document.addEventListener('focusout', function(e){
+    var t = e.target; if(t.classList && t.classList.contains('v')) t.classList.toggle('cero', !ent(t.value));
+    var k = t.dataset && t.dataset.k; if(!k || k === 'conteo' || !(t.classList.contains('v') || k === 'gGas' || k === 'gCom')) return;
+    if(t.value.trim() === '') t.value = S[k] === '' || S[k] == null ? '0' : S[k];
   });
   document.addEventListener('focusin', function(e){
-    var t = e.target; if(t.classList && t.classList.contains('v')) setTimeout(function(){ try { t.select(); } catch(err){} }, 0);
+    var t = e.target; if(t.classList && (t.classList.contains('v') || t.id === 'gGas' || t.id === 'gCom')) setTimeout(function(){ try { t.select(); } catch(err){} }, 0);
   });
   document.addEventListener('click', function(e){ var b = e.target.closest('[data-ver]'); if(!b) return; var i = document.getElementById('nClave'); var ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.textContent = ver ? 'Ocultar' : 'Ver'; });
   document.addEventListener('submit', function(e){
@@ -1224,13 +1272,10 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
       n = n.charAt(0).toUpperCase() + n.slice(1);
       lsSet(NOMBRE, n); editName = false; if(view !== 'config') view = 'home'; render();
     }
-    if(e.target.id === 'fAct'){
-      var i = document.getElementById('newAct'), val = i.value.trim(); if(!val){ i.focus(); return; }
-      S.acts.push({n:val, d:false, c:true}); save(); render(); document.getElementById('newAct').focus();
-    }
   });
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'hidden'){ save(true); return; }
+    anoNuevo();
     var f = autoDia(); if(f){ if(view !== 'historial' && view !== 'config') view = 'home'; render(); toast('Hoja del ' + fmtDate(f).slice(0,5) + ' guardada en Días anteriores'); }
   });
   window.addEventListener('pagehide', save);
@@ -1261,14 +1306,51 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
   }
   try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 
+  /* ---------- saludo de año nuevo: solo el 1 de enero de 2027 y solo la primera vez que se abre la app ese día ---------- */
+  var yaFiesta = false, FIESTA = 'pollos-la-roca-saludo-2027';
+  function anoNuevo(){ if(!yaFiesta && todayISO() === '2027-01-01' && !lsGet(FIESTA)){ yaFiesta = true; lsSet(FIESTA, '1'); fiesta(); } }
+  function fiesta(){
+    if(document.getElementById('fiesta')) return;
+    var f = document.createElement('button'), vivo = true, quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    f.type = 'button'; f.id = 'fiesta'; f.setAttribute('aria-label', '¡Feliz 2027! Toca para continuar');
+    f.innerHTML = '<canvas aria-hidden="true"></canvas><span class="fe">¡Feliz</span><span class="an">202<i><b><u>6</u><u>7</u></b></i>!</span><span class="ro">Pollos La Roca</span><span class="to">Toca para continuar</span>';
+    document.body.appendChild(f); f.focus({preventScroll:true});
+    function cerrar(){ if(!vivo) return; vivo = false; f.classList.add('fuera'); setTimeout(function(){ f.remove(); }, 500); }
+    f.onclick = cerrar; setTimeout(cerrar, 12000);
+    if(quieto) return;
+    var c = f.querySelector('canvas'), x = c.getContext('2d'), d = Math.min(2, window.devicePixelRatio || 1), W, H, P = [], COL = ['#ffc531','#ffffff','#e5352b','#ff8a1f'], prox = 1300, t0 = null, ant = 0;
+    function medir(){ W = f.clientWidth; H = f.clientHeight; c.width = W * d; c.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); }
+    function truena(px, py){
+      var col = COL[Math.floor(Math.random() * COL.length)], fuerza = 150 + Math.random() * 130;
+      for(var i = 0; i < 54; i++){ var a = Math.PI * 2 * i / 54, v = fuerza * (.55 + Math.random() * .45); P.push({x:px, y:py, vx:Math.cos(a) * v, vy:Math.sin(a) * v, t:0, m:1.1 + Math.random() * .8, c:Math.random() < .2 ? '#ffffff' : col}); }
+    }
+    function cuadro(t){
+      if(!vivo && !f.isConnected) return;
+      if(t0 == null){ t0 = ant = t; }
+      var dt = Math.min(.05, (t - ant) / 1000); ant = t;
+      if(c.width !== Math.round(f.clientWidth * d) || c.height !== Math.round(f.clientHeight * d)) medir();
+      if(t - t0 > prox){ truena(W * (.12 + Math.random() * .76), H * (Math.random() < .6 ? .08 + Math.random() * .24 : .68 + Math.random() * .2)); prox = t - t0 + 260 + Math.random() * 420; }
+      x.clearRect(0, 0, W, H);
+      P = P.filter(function(p){ return p.t < p.m; });
+      P.forEach(function(p){
+        p.t += dt; var fr = Math.pow(.16, dt); p.vx *= fr; p.vy = p.vy * fr + 120 * dt; var ox = p.x, oy = p.y; p.x += p.vx * dt; p.y += p.vy * dt;
+        x.globalAlpha = Math.max(0, 1 - p.t / p.m); x.strokeStyle = p.c; x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(ox - p.vx * .03, oy - p.vy * .03); x.lineTo(p.x, p.y); x.stroke();
+      });
+      x.globalAlpha = 1; requestAnimationFrame(cuadro);
+    }
+    medir(); requestAnimationFrame(cuadro);
+  }
+
   var fAuto = autoDia();
+  if(!esV4(S)){ S = pasarAV4(S); save(true); } /* hoja empezada hoy con la app anterior */
   var vg = null; try { vg = JSON.parse(sessionStorage.getItem(VISTA) || 'null'); } catch(e){}
-  if(vg && vg.view && /^(home|config|historial|dia|antes|regresar|salida|inv|acts|reg|invFin|gastos|enviar)$/.test(vg.view)){ view = vg.view; diaSel = vg.diaSel || null; if(view === 'dia' && !buscarDia(diaSel)) view = 'historial'; }
+  if(vg && vg.view && /^(home|config|historial|dia)$/.test(vg.view)){ view = vg.view; diaSel = vg.diaSel || null; if(view === 'dia' && !buscarDia(diaSel)) view = 'historial'; }
   var activaAntes = window.NUBEC ? NUBEC.estado().activa : false;
   if(window.NUBEC) NUBEC.init(function(){ var ac = NUBEC.estado().activa; if(ultimaVista === 'abriendo' || pideEntrar() !== (ultimaVista === 'entrar') || ac !== activaAntes){ activaAntes = ac; render(); } else pintarNube(); }, hojasParaNube);
   render();
   if(vg && vg.y) requestAnimationFrame(function(){ window.scrollTo(0, vg.y); });
   if(fAuto) toast('Hoja del ' + fmtDate(fAuto).slice(0,5) + ' guardada en Días anteriores');
+  anoNuevo();
 })();
 </script>
 </body>

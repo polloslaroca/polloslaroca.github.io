@@ -529,6 +529,15 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 .cajon button[aria-current="page"]{background:var(--yellow-soft)}
 .cajon .pie{margin-top:auto;border:2px solid var(--ink);text-align:center;min-height:56px;font-weight:800;font-size:17px}
 .cajonv .cx{flex:1;border:0;background:transparent;color:#fff;display:flex;justify-content:center;padding:26px 0 0}
+.parachofer{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--dark);color:var(--on-dark);border-radius:20px;padding:14px 18px}
+.parachofer b{display:block;font-size:16px;font-weight:900}.parachofer span span{font-size:13px;font-weight:600;opacity:.8}.parachofer strong{font-size:34px;font-weight:900}
+.locs{display:flex;flex-direction:column;max-height:176px;overflow:auto;border:2px solid var(--line);border-radius:16px;margin-top:6px}
+.locs button{min-height:44px;flex:none;border:0;border-bottom:1px solid var(--line);background:var(--bg);color:inherit;font-size:16px;font-weight:700;text-align:left;padding:8px 14px}
+.locs button[aria-selected=true]{background:var(--dark);color:var(--on-dark)}.locs .nueva{padding:10px 14px;font-size:14px;font-weight:700;color:var(--muted)}
+.locs:empty{display:none}
+.dock.pie{background:var(--bg);border-top:1px solid var(--line);padding-top:12px}
+.dock.pie .fijos{display:grid;gap:8px}.dock.pie .fijos .btn{height:58px;font-size:18px}
+.dock.pie .fin{display:flex;align-items:center;justify-content:space-between;gap:12px}.dock.pie .fin .btn{width:auto;height:52px;font-size:16px;padding:0 20px}
 </style>
 <script>
 /* Configuración: modo claro/oscuro, color, tamaño y tipo de letra. Se guarda solo en este teléfono. */
@@ -1040,7 +1049,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '3.0.0';
+  const VERSION = '4.0.0';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1063,7 +1072,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   const fechaCorta = f => aFecha(f).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
   const copia = o => JSON.parse(JSON.stringify(o));
   const saludo = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
-  const ESTANDAR = 170;
+  let ESTANDAR = ls.get('rvr:estandar', 0) || 170; // lo cambia la lista que manda la oficina
   const IN_WEBVIEW = /; wv\)|FBAN|FBAV|FB_IAB|Instagram|Line\//i.test(navigator.userAgent);
   const NOMBRE = 'pollos-la-roca-cargador-nombre';
   const nombre = () => { try { return localStorage.getItem(NOMBRE) || ''; } catch (e) { return ''; } };
@@ -1094,11 +1103,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   /* La lista ya no va escrita en el código (el código es público). En un teléfono nuevo llega de la oficina al entrar con la cuenta. */
   if (!clientes || !Array.isArray(clientes.lista)) clientes = { lista: [], updatedAt: 0, porBajar: true };
   let indice = new Map();
-  const reindex = () => { indice = new Map(clientes.lista.map(c => [norm(c.n), c])); };
+  const apodos = c => String(c.a || '').split(',').map(x => x.trim()).filter(Boolean);
+  const reindex = () => {
+    indice = new Map(clientes.lista.map(c => [norm(c.n), c]));
+    const veces = new Map(); clientes.lista.forEach(c => apodos(c).forEach(a => veces.set(norm(a), (veces.get(norm(a)) || 0) + 1)));
+    clientes.lista.forEach(c => apodos(c).forEach(a => { const k = norm(a); if (veces.get(k) === 1 && !indice.has(k)) indice.set(k, c); })); // "Anita" lleva a su cliente
+  };
   reindex();
   const deCatalogo = n => indice.get(norm(n));
   function guardarCatalogo() { clientes.updatedAt = Date.now(); ls.set(K.cli, clientes); reindex(); }
-  /* lista en CSV que manda la oficina (Nombre, Localidad, Telefono, Ruta, Precio acordado): solo agrega los que faltan */
+  /* lista en CSV que manda la oficina (Nombre, Localidad, Telefono, Ruta, Precio acordado, Apodos): agrega los que faltan y pone al día precio y apodos de los que ya están */
   function importarLista(txt) {
     const filas = []; let fila = [], c = '', dentro = false; txt = String(txt).replace(/^\ufeff/, '');
     for (let i = 0; i < txt.length; i++) {
@@ -1111,10 +1125,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     }
     if (c || fila.length) { fila.push(c); filas.push(fila); }
     if (norm((filas[0] || [])[0]) !== 'nombre') throw new Error('Ese archivo no es la lista de clientes');
-    let n = 0;
-    filas.slice(1).forEach(f => { const nom = (f[0] || '').trim(); if (!nom || deCatalogo(nom)) return; clientes.lista.push({ n: nom, l: (f[1] || '').trim(), t: (f[2] || '').trim(), r: ent(f[3]), p: num(f[4]) }); reindex(); n++; });
-    if (n) { clientes.lista.sort((a, b) => a.n.localeCompare(b.n, 'es')); guardarCatalogo(); }
-    return n;
+    let n = 0, act = 0;
+    filas.slice(1).forEach(f => {
+      const nom = (f[0] || '').trim(); if (!nom) return;
+      if (nom === '#PRECIO ESTANDAR') { if (num(f[4]) > 0 && num(f[4]) !== ESTANDAR) { ESTANDAR = num(f[4]); ls.set('rvr:estandar', ESTANDAR); act++; } return; }
+      const d = { l: (f[1] || '').trim(), t: (f[2] || '').trim(), r: ent(f[3]), p: num(f[4]), a: (f[5] || '').trim() }, c = clientes.lista.find(x => norm(x.n) === norm(nom));
+      if (!c) { clientes.lista.push(Object.assign({ n: nom }, d)); n++; return; }
+      const antes = JSON.stringify(c); c.p = d.p; ['l', 't', 'r', 'a'].forEach(k => { if (d[k]) c[k] = d[k]; }); delete c.nuevo; if (JSON.stringify(c) !== antes) act++;
+    });
+    if (n || act) { clientes.lista.sort((a, b) => a.n.localeCompare(b.n, 'es')); guardarCatalogo(); }
+    return { n, act };
   }
   /* solo se agregan los que faltan: lo registrado en este teléfono no se toca */
   function recibirClientes(lista) {
@@ -1124,8 +1144,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
 
   const filaConDatos = r => !!((r.cliente || '').trim() || ent(r.piezas) > 0 || ent(r.repuestos) > 0);
+  const debeFila = r => r.fia ? Math.min(num(r.debe) || totalFila(r), totalFila(r)) : 0;
+  const datosNuevo = r => { const c = deCatalogo(r.cliente); return c && c.nuevo && c.alta === hoja.fecha ? [c.t ? 'Tel. ' + c.t : '', c.p ? 'Precio acordado $' + c.p : ''].filter(Boolean).join('. ') : ''; };
+  const notaFila = r => [debeFila(r) ? 'Debe $' + debeFila(r) : '', (r.nota || '').trim()].filter(Boolean).join('. ');
   const totalFila = r => ent(r.piezas) * num(r.unidad);
   const sumar = h => h.filas.reduce((a, r) => (a.p += ent(r.piezas), a.r += ent(r.repuestos), a.t += totalFila(r), a.n += filaConDatos(r) ? 1 : 0, a), { p: 0, r: 0, t: 0, n: 0 });
+  const paraChofer = s => `<div class="parachofer"><span><b>Pollos vendidos + repuestos</b><span>${s.p} + ${s.r}. Este número lo pone el chofer en su reporte</span></span><strong>${s.p + s.r}</strong></div>`;
   const hojaVacia = f => ({ fecha: f, chofer: ls.get(K.chofer, ''), cargador: nombre(), filas: [], updatedAt: 0, enviada: 0 });
   let hoja = null, hojaDeHoy = true, preguntaAyer = false;
   const editable = () => hoja.fecha === hoy() || hoja.fecha === ayer(); // solo se cambia la hoja de hoy o la de ayer
@@ -1198,7 +1222,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function vHome() {
     const s = sumar(hoja), esHoy = hoja.fecha === hoy();
     const abajo = `<div class="quedia" role="group" aria-label="¿De qué día es la hoja?"><button type="button" data-act="diaAyer" aria-pressed="${hoja.fecha === ayer()}">Ayer</button><button type="button" data-act="irHoy" aria-pressed="${esHoy}">Hoy</button></div>` +
-      (editable() ? `<div class="search">${ic.search}<label for="q" class="sr">Buscar cliente</label><input class="in" id="q" placeholder="Escribe el nombre" autocomplete="off" autocapitalize="words" enterkeyhint="search" value="${esc(q)}"></div>` : '');
+      (editable() ? `<div class="search">${ic.search}<label for="q" class="sr">Buscar cliente</label><input class="in" id="q" placeholder="Nombre, teléfono o localidad" autocomplete="off" autocapitalize="words" enterkeyhint="search" value="${esc(q)}"></div>` : '');
     let h = PLR.cab('¿A quién le vendiste?', esc(fechaCap(hoja.fecha)) + (hoja.enviada ? ' · Enviada' : ''), `<button type="button" class="hbtn" data-act="lista" aria-label="Lista de clientes" style="width:52px;height:52px;flex:none">${ic.users}<span class="num">${clientes.lista.length}</span></button>`, abajo) + '<main>';
     if (preguntaAyer) h += `<div class="card"><h2>¿Las ventas que ya anotaste son de ayer?</h2><button type="button" class="btn dark" data-act="ayerPasar">Sí, pasarlas a ayer</button><button type="button" class="btn ghost" data-act="ayerNueva">No, abrir ayer en blanco</button><button type="button" class="btn ghost" data-act="ayerNo">Cancelar</button></div>`;
     if (hoja.fecha === ayer()) h += `<div class="note red">${ic.info}<span>Esta hoja es de <b>ayer, ${esc(fechaLarga(hoja.fecha))}</b>. ${hoja.pasada && !conVentas(hoy()) ? '<button type="button" class="lnkb" data-act="pasarAHoy">Era de hoy, regresarla</button>' : '<button type="button" class="lnkb" data-act="irHoy">Volver a hoy</button>'}</span></div>`;
@@ -1221,40 +1245,44 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       if (ay && !ay.enviada && Array.isArray(ay.filas) && ay.filas.some(filaConDatos)) h += `<div class="note red">${ic.info}<span>No has mandado la hoja de ayer. <button type="button" class="lnkb" data-act="diaAyer">Verla</button></span></div>`;
       h += `<div class="sugs" id="sugs">${sugsHtml()}</div><div id="porVender" style="display:${q.trim() ? 'none' : 'contents'}">`;
       if (clientes.lista.length) h += `<div class="choice yesno" role="group" aria-label="Orden de los clientes"><button type="button" style="height:48px;font-size:16px" aria-checked="${modo === 'nombre'}" data-act="orden" data-v="nombre">Por nombre</button><button type="button" style="height:48px;font-size:16px" aria-checked="${modo === 'ruta'}" data-act="orden" data-v="ruta">Por ruta</button></div>`;
-      h += listaVender() + `<button type="button" class="btn dashed" data-act="nuevoCli">+ Registrar cliente nuevo</button></div>`;
+      h += listaVender() + '</div>';
     }
     h += `</main>`;
     if (window.NUBEC && NUBEC.estado().activa) {
       const env = hoja.enviadaNube;
       if (env && s.n) h += `<div class="note" style="background:rgba(140,212,60,.18);color:inherit">${ic.ok}<span><b>Hoja enviada a Pollos La Roca</b> a las ${new Date(env).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}. Si cambias algo, vuelve a enviarla.</span></div>`;
       h += `<div class="dock"><button type="button" class="btn dark" data-act="enviarNube">${ic.send}${env ? 'Volver a enviar' : 'Enviar a Pollos La Roca'}</button><button type="button" class="btn ghost sm" data-act="enviar" style="height:44px">${ic.pdf}Mandar PDF</button></div>`;
-    } else h += `<div class="dock dos"><button type="button" class="vtot" data-act="tab" data-v="ventas"><b>${corto(s.t)}</b><span>${s.p} ${s.p === 1 ? 'pollo' : 'pollos'}, ${s.n} ${s.n === 1 ? 'venta' : 'ventas'}</span></button><button type="button" class="btn dark" data-act="enviar" style="flex:none">${hoja.enviada ? 'Mandar otra vez' : 'Terminar el día'}</button></div>`;
+    } else h += `<div class="dock pie">${editable() ? `<div class="fijos"><button type="button" class="btn yel" data-act="regVenta">+ Registrar venta</button></div>` : ''}<div class="fin"><button type="button" class="vtot" data-act="tab" data-v="ventas"><b>${corto(s.t)}</b><span>${s.p} ${s.p === 1 ? 'pollo' : 'pollos'}, ${s.n} ${s.n === 1 ? 'venta' : 'ventas'}</span></button><button type="button" class="btn dark" data-act="enviar" style="flex:none">${hoja.enviada ? 'Mandar otra vez' : 'Terminar el día'}</button></div></div>`;
     return h;
   }
   /* lo que ya se anotó en la hoja: aquí se revisa y se corrige */
   function vVentas() {
     const s = sumar(hoja);
-    let h = PLR.cab('Ventas anotadas', esc(fechaCap(hoja.fecha))) + `<main><div class="resumen3"><div><small>Ventas</small><b>${s.n}</b></div><div><small>Pollos</small><b>${s.p}</b></div><div><small>Total</small><b>${corto(s.t)}</b></div></div>`;
+    let h = PLR.cab('Ventas anotadas', esc(fechaCap(hoja.fecha))) + `<main><div class="resumen3"><div><small>Ventas</small><b>${s.n}</b></div><div><small>Pollos</small><b>${s.p}</b></div><div><small>Total</small><b>${corto(s.t)}</b></div></div>${s.n ? paraChofer(s) : ''}`;
     if (!hoja.filas.length) h += '<div class="empty">Todavía no hay ventas en esta hoja.</div>';
     hoja.filas.slice().reverse().forEach(r => {
       const c = deCatalogo(r.cliente);
-      h += `<button type="button" class="venta" data-act="editar" data-id="${r.id}"><span class="tx"><b>${esc(r.cliente || 'Sin nombre')}${c && c.nuevo ? '<span class="nv">NUEVO</span>' : ''}${!c && r.cliente ? '<span class="nv">SIN REGISTRAR</span>' : ''}</b><span>${esc(r.localidad || '')}${r.localidad ? ' · ' : ''}${ent(r.piezas)} pz × ${corto(num(r.unidad))}${ent(r.repuestos) ? ' · ' + ent(r.repuestos) + ' rep.' : ''}${r.nota ? ' · ' + esc(r.nota) : ''}</span></span><span class="t">${corto(totalFila(r))}</span></button>`;
+      h += `<button type="button" class="venta" data-act="editar" data-id="${r.id}"><span class="tx"><b>${esc(r.cliente || 'Sin nombre')}${c && c.nuevo ? '<span class="nv">NUEVO</span>' : ''}${!c && r.cliente ? '<span class="nv">SIN REGISTRAR</span>' : ''}</b><span>${esc(r.localidad || '')}${r.localidad ? ' · ' : ''}${ent(r.piezas)} pz × ${corto(num(r.unidad))}${ent(r.repuestos) ? ' · ' + ent(r.repuestos) + ' rep.' : ''}${notaFila(r) ? ' · ' + esc(notaFila(r)) : ''}</span></span><span class="t">${corto(totalFila(r))}</span></button>`;
     });
     if (editable() && hoja.filas.length) h += `<button type="button" class="btn redl" data-act="borrarHoja">Borrar la hoja de este día</button>`;
     return h + `</main><div class="dock"><button type="button" class="btn dark" data-act="tab" data-v="inicio">Regresar a vender</button></div>`;
   }
-  function buscar(texto) {
+  const soloNum = t => String(t || '').replace(/\D/g, '');
+  function buscar(texto, tope6 = 6) {
     const nq = norm(texto); if (!nq) return { ex: [], par: [] };
+    const tel = /^[\d\s()+-]+$/.test(nq) && soloNum(nq).length >= 3 ? soloNum(nq) : '';
     const ex = [];
     for (const c of clientes.lista) {
+      if (tel) { if (soloNum(c.t).includes(tel)) ex.push({ c, s: 0 }); continue; }
       const nn = norm(c.n), i = nn.indexOf(nq);
       if (i >= 0) ex.push({ c, s: i === 0 ? 0 : nn[i - 1] === ' ' ? 1 : 2 });
+      else if (apodos(c).some(a => norm(a).startsWith(nq))) ex.push({ c, s: 1 });
       else if (nq.length >= 3 && norm(c.l).includes(nq)) ex.push({ c, s: 3 });
     }
     ex.sort((a, b) => a.s - b.s || a.c.n.localeCompare(b.c.n, 'es'));
-    const exC = ex.slice(0, 6).map(x => x.c);
+    const exC = ex.slice(0, tope6).map(x => x.c);
     let par = [];
-    if (nq.length >= 3) {
+    if (nq.length >= 3 && !tel) {
       const tope = nq.length <= 4 ? 1 : nq.length <= 7 ? 2 : 3, vistos = new Set(exC);
       for (const c of clientes.lista) {
         if (vistos.has(c)) continue;
@@ -1267,14 +1295,29 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     }
     return { ex: exC, par };
   }
-  function sugsHtml() {
-    const v = q.trim(); if (!v) return '';
-    const { ex, par } = buscar(v);
-    const item = c => `<button type="button" class="sug" data-act="vender" data-n="${esc(c.n)}"><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.l || 'Sin localidad')}${c.r ? ' · Ruta ' + c.r : ''}</span></span><span class="p">${precioTxt(c)}</span></button>`;
+  /* resultados de la búsqueda; si no está, se avisa y se ofrece registrarlo ahí mismo */
+  function resultados(v, act, tope) {
+    const { ex, par } = buscar(v, tope), esTel = /^[\d\s()+-]+$/.test(v);
+    const item = c => `<button type="button" class="sug" data-${act}="${act === 'act' ? 'vender' : esc(c.n)}" data-n="${esc(c.n)}"><span class="tx"><b>${esc(c.n)}</b><span>${c.a ? esc(c.a) + ' · ' : ''}${esc(c.l || 'Sin localidad')}${c.t ? ' · ' + esc(c.t) : ''}</span></span><span class="p">${precioTxt(c)}</span></button>`;
     let h = ex.map(item).join('');
-    if (!deCatalogo(v) && par.length) h += '<div class="sec">¿Quisiste decir?</div>' + par.map(item).join('');
-    if (!deCatalogo(v) && v.length >= 2) h += `<button type="button" class="sug new" data-act="nuevoCli" data-n="${esc(v)}"><span class="tx"><b>+ Registrar “${esc(v)}”</b><span>Es cliente nuevo: se guarda una sola vez</span></span></button>`;
+    if (!ex.length) h += `<div class="note">${ic.info}<span><b>${esTel ? 'Ningún cliente tiene ese teléfono.' : 'Este cliente no está registrado.'}</b>${par.length ? ' ¿Será alguno de estos?' : ''}</span></div>`;
+    if (!ex.length || (!deCatalogo(v) && par.length)) h += (ex.length ? '<div class="sec">¿Quisiste decir?</div>' : '') + par.map(item).join('');
+    if (!deCatalogo(v) && v.length >= 2) h += `<button type="button" class="sug new" data-${act === 'act' ? 'act="nuevoCli"' : 'nuevo'} data-n="${esc(v)}"><span class="tx"><b>${esTel ? '+ Registrar cliente nuevo' : `+ Registrar a “${esc(v)}”`}</b><span>Como cliente nuevo, y anotar su venta</span></span></button>`;
     return h;
+  }
+  function sugsHtml() { const v = q.trim(); return v ? resultados(v, 'act', 8) : ''; }
+  /* un solo camino: se busca al cliente; si no existe, se registra y se anota su venta */
+  function registrarVenta() {
+    const todos = () => clientes.lista.slice(0, 200).map(c => `<button type="button" class="sug" data-elige="${esc(c.n)}"><span class="tx"><b>${esc(c.n)}</b><span>${esc(c.l || 'Sin localidad')}</span></span><span class="p">${precioTxt(c)}</span></button>`).join('');
+    sheet(`${cabeza('Registrar venta')}
+      <label class="f" for="rq">¿A quién le vendiste?<input class="in" id="rq" placeholder="Nombre, teléfono o localidad" autocomplete="off" autocapitalize="words" enterkeyhint="search" style="font-size:18px" data-focus></label>
+      <div class="sugs" id="rLista" style="height:46vh;overflow:auto"></div>`,
+    (v, cerrar) => {
+      const L = $('#rLista', v), pintar = t => { L.innerHTML = t ? resultados(t, 'elige', 40) : todos() || '<div class="empty">Escribe el nombre de tu primer cliente</div>'; L.scrollTop = 0; };
+      $('#rq', v).addEventListener('input', e => pintar(e.target.value.trim()));
+      L.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cerrar(); if (b.dataset.elige) venderA(b.dataset.elige); else registrarCliente(b.dataset.n || ''); });
+      pintar('');
+    });
   }
   function pintarTotales() {
     const s = sumar(hoja);
@@ -1385,12 +1428,13 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   /* venta nueva o editar una existente */
   function abrirVenta(fila) {
     const nueva = !fila.id;
-    const d = Object.assign({ id: '', cliente: '', localidad: '', piezas: 1, repuestos: 0, unidad: String(ESTANDAR), usual: ESTANDAR, tipo: 'estandar', nota: '' }, copia(fila));
+    const d = Object.assign({ id: '', cliente: '', localidad: '', piezas: 1, repuestos: 0, unidad: String(ESTANDAR), usual: ESTANDAR, tipo: 'estandar', nota: '', fia: 0, debe: 0 }, copia(fila));
     if (!(d.usual > 0)) { d.usual = num(d.unidad) || ESTANDAR; d.tipo = d.tipo || 'estandar'; }
     d.nota = d.nota || '';
     const ini = (d.cliente || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
     const etiquetaPrecio = () => {
       const igual = Math.abs(num(d.unidad) - d.usual) < 0.005;
+      if (String(d.unidad).trim() !== '' && num(d.unidad) === 0) return 'Regalado';
       if (igual) return d.tipo === 'acordado' ? 'Precio acordado con este cliente' : 'Precio estándar';
       return `Cambiado (${d.tipo === 'acordado' ? 'acordado' : 'estándar'} ${corto(d.usual)})`;
     };
@@ -1399,7 +1443,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <div class="card" style="gap:4px">${contador('piezas', '¿Cuántos pollos?', ent(d.piezas), false, true)}<div class="rapidos">${[5, 10, 15, 20].map(n => `<button type="button" data-rap="${n}">${n}</button>`).join('')}</div>${contador('repuestos', 'Repuestos', ent(d.repuestos))}
         <div class="precio-row"><label class="tx" for="dPrecio"><b>Precio por pollo</b><span id="pLbl">${esc(etiquetaPrecio())}</span></label><span class="money" style="width:130px;flex:none"><input class="in c" id="dPrecio" inputmode="decimal" value="${esc(d.unidad)}"></span></div>
         <div id="pReg" ${Math.abs(num(d.unidad) - d.usual) < 0.005 ? 'hidden' : ''} style="text-align:right"><button type="button" id="btnReg" style="border:0;background:transparent;font-weight:800;text-decoration:underline;font-size:14px;padding:6px 0">Regresar al precio de ${corto(d.usual)}</button></div></div>
-      <label class="f" for="dNota">Nota (opcional)<input class="in" id="dNota" placeholder="Ej. Pagará el lunes" value="${esc(d.nota)}" style="font-size:16px;font-weight:600"></label>
+      <div class="card" style="gap:10px"><div style="display:flex;align-items:center;gap:10px"><b style="flex:1;font-size:17px;font-weight:800">¿Pagó?</b><div class="choice yesno" style="width:210px" role="radiogroup" aria-label="¿Pagó?"><button type="button" role="radio" data-pago="0" style="height:48px;font-size:16px">Sí</button><button type="button" role="radio" data-pago="1" style="height:48px;font-size:16px">Debe</button></div></div>
+        <label class="f" id="dDebeC" for="dDebe">¿Cuánto quedó a deber?<span class="money"><input class="in" id="dDebe" inputmode="decimal" autocomplete="off"></span></label></div>
+      <label class="f" for="dNota">Nota (opcional)<input class="in" id="dNota" placeholder="Ej. Dejar con su hermana" value="${esc(d.nota)}" style="font-size:16px;font-weight:600"></label>
       <div class="sumline"><span id="dCuenta"></span><b id="dTot"></b></div>
       <button type="button" class="btn dark" id="dGuardar" style="height:62px;font-size:18px">${ic.ok}${nueva ? 'Guardar venta' : 'Guardar cambios'}</button>
       ${nueva ? '' : '<div class="row2"><button type="button" class="btn ghost" id="dOtra">Otra venta aparte</button><button type="button" class="btn redl" id="dQuitar">Quitar esta venta</button></div>'}`,
@@ -1410,6 +1456,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         $('#pLbl', v).textContent = etiquetaPrecio();
         $('#pReg', v).hidden = Math.abs(num(d.unidad) - d.usual) < 0.005;
         $('#dGuardar', v).disabled = !ent(d.piezas) && !ent(d.repuestos);
+        v.querySelectorAll('[data-pago]').forEach(b => b.setAttribute('aria-checked', String(!!+b.dataset.pago === !!d.fia)));
+        $('#dDebeC', v).hidden = !d.fia; $('#dDebeC', v).style.display = d.fia ? '' : 'none';
+        if (document.activeElement !== $('#dDebe', v)) $('#dDebe', v).value = d.debe || totalFila(d);
       };
       v.querySelectorAll('[data-paso]').forEach(b => b.onclick = () => {
         const k = b.dataset.paso; d[k] = Math.max(0, ent(d[k]) + Number(b.dataset.d)); $('#d_' + k, v).value = d[k]; pintar();
@@ -1420,6 +1469,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       });
       v.querySelectorAll('[data-rap]').forEach(b => b.onclick = () => { d.piezas = +b.dataset.rap; $('#d_piezas', v).value = d.piezas; pintar(); });
       const ob = $('#dOtra', v); if (ob) ob.onclick = () => { cerrar(); venderA(d.cliente); };
+      v.querySelectorAll('[data-pago]').forEach(b => b.onclick = () => { d.fia = +b.dataset.pago; if (!d.fia) d.debe = 0; pintar(); });
+      $('#dDebe', v).addEventListener('input', e => { d.debe = Math.min(num(e.target.value.replace(/,/g, '')), totalFila(d)); });
       const pr = $('#dPrecio', v);
       pr.addEventListener('input', () => { d.unidad = pr.value.replace(/[^0-9.,]/g, ''); pintar(); });
       pr.addEventListener('focus', () => setTimeout(() => pr.select(), 0));
@@ -1427,6 +1478,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       $('#dNota', v).addEventListener('input', e => { d.nota = e.target.value; });
       $('#dGuardar', v).onclick = () => {
         d.piezas = ent(d.piezas); d.repuestos = ent(d.repuestos); d.nota = d.nota.trim();
+        if (String(d.unidad).trim() === '') d.unidad = String(d.usual); // vacío no es gratis
+        if (!totalFila(d)) d.fia = 0;
         if (nueva) { d.id = uid(); hoja.filas.push(d); }
         else { const i = hoja.filas.findIndex(x => x.id === d.id); if (i >= 0) hoja.filas[i] = d; }
         tocar(); cerrar(); q = ''; render(); toast(nueva ? 'Venta guardada: ' + d.cliente : 'Cambios guardados');
@@ -1471,33 +1524,36 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
 
   /* cliente nuevo: se registra una sola vez */
-  function registrarCliente(nombreIni) {
-    let r = ruta || 0;
-    const locs = [...new Set(clientes.lista.map(c => c.l).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  function registrarCliente(escrito) {
+    const esTel = /^[\d\s()+-]+$/.test(escrito || ''), ini = String(escrito || '').trim();
+    const cuantos = new Map(); clientes.lista.forEach(c => { if (c.l) cuantos.set(c.l, (cuantos.get(c.l) || 0) + 1); });
+    const locs = [...cuantos.keys()].sort((a, b) => a.localeCompare(b, 'es'));
     sheet(`${cabeza('Cliente nuevo')}
-      <div class="note">${ic.info}<span>Lo registras una sola vez y se queda guardado en tu lista.</span></div>
       <form id="fCli" style="display:flex;flex-direction:column;gap:12px" novalidate>
-        <label class="f" for="cN">Nombre<input class="in" id="cN" value="${esc(nombreIni || '')}" autocapitalize="words" autocomplete="off" style="font-size:18px" data-focus></label>
-        <label class="f" for="cL">Localidad<input class="in" id="cL" list="locs" autocomplete="off" autocapitalize="words" style="font-size:18px"></label>
-        <datalist id="locs">${locs.map(l => `<option value="${esc(l)}"></option>`).join('')}</datalist>
-        <label class="f" for="cT">Teléfono (opcional)<input class="in" id="cT" inputmode="tel" autocomplete="off" style="font-size:18px"></label>
-        <div class="f"><span>Ruta</span><div class="chips" role="radiogroup" aria-label="Ruta">${[0, 1, 2, 3].map(x => `<button type="button" class="chip" role="radio" aria-checked="${r === x}" data-r="${x}">${x ? 'Ruta ' + x : 'Sin ruta'}</button>`).join('')}</div></div>
-        <label class="f" for="cP">Precio acordado (opcional)<span class="money"><input class="in" id="cP" inputmode="decimal" placeholder="${ESTANDAR} estándar" style="font-size:18px"></span></label>
+        <label class="f" for="cN">Nombre<input class="in" id="cN" value="${esTel ? '' : esc(ini.charAt(0).toUpperCase() + ini.slice(1))}" autocapitalize="words" autocomplete="off" style="font-size:18px" ${!ini || esTel ? 'data-focus' : ''}></label>
+        <div class="f"><label for="cL">Localidad</label><input class="in" id="cL" autocomplete="off" autocapitalize="words" placeholder="Escoge o escribe" style="font-size:18px" role="combobox" aria-expanded="true" aria-controls="cLocs" ${ini && !esTel ? 'data-focus' : ''}>
+          <div class="locs" id="cLocs" role="listbox" aria-label="Localidades"></div></div>
+        <label class="f" for="cT">Teléfono (opcional)<input class="in" id="cT" value="${esTel ? esc(ini) : ''}" inputmode="tel" autocomplete="off" style="font-size:18px"></label>
+        <label class="f" for="cP">Precio por pollo<span class="money"><input class="in" id="cP" inputmode="decimal" value="${ESTANDAR}" style="font-size:18px"></span></label>
         <div class="err" id="cErr" role="alert"></div>
         <button type="submit" class="btn dark" style="height:62px;font-size:18px">${ic.ok}Registrar y anotar venta</button>
       </form>`,
     (v, cerrar) => {
-      v.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { r = +b.dataset.r; v.querySelectorAll('[data-r]').forEach(x => x.setAttribute('aria-checked', String(+x.dataset.r === r))); });
-      $('#cL', v).addEventListener('change', e => { const m = clientes.lista.find(c => norm(c.l) === norm(e.target.value) && c.r); if (m) { r = m.r; v.querySelectorAll('[data-r]').forEach(x => x.setAttribute('aria-checked', String(+x.dataset.r === r))); } });
+      const L = $('#cLocs', v), iL = $('#cL', v);
+      const pintar = () => { const t = norm(iL.value), hay = locs.find(x => norm(x) === t), M = hay || !t ? locs : locs.filter(x => norm(x).includes(t));
+        L.innerHTML = M.map(x => `<button type="button" role="option" aria-selected="${x === hay}" data-l="${esc(x)}">${esc(x)}</button>`).join('') + (t && !hay ? `<span class="nueva">${M.length ? 'O se guarda' : 'Se guarda'} “${esc(iL.value.trim())}” como localidad nueva</span>` : ''); const s = L.querySelector('[aria-selected=true]'); if (s) L.scrollTop = s.offsetTop - L.offsetTop - 50; };
+      iL.addEventListener('input', pintar); pintar();
+      L.addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) { iL.value = b.dataset.l; pintar(); } });
+      $('#cP', v).addEventListener('focus', e => setTimeout(() => e.target.select(), 0));
       $('#fCli', v).addEventListener('submit', e => {
         e.preventDefault();
-        const n = $('#cN', v).value.trim(), l = $('#cL', v).value.trim(), err = $('#cErr', v);
+        const err = $('#cErr', v), n = $('#cN', v).value.trim(), l = (x => locs.find(y => norm(y) === norm(x)) || x)(iL.value.trim());
         if (!n) { err.textContent = 'Escribe el nombre del cliente.'; $('#cN', v).focus(); return; }
         if (!l) { err.textContent = 'Escribe la localidad.'; $('#cL', v).focus(); return; }
         if (deCatalogo(n)) { err.textContent = 'Ya hay un cliente con ese nombre. Agrega un apellido o un número.'; return; }
         let p = String($('#cP', v).value).replace(/[^0-9.,]/g, ''); if (p.includes(',') && p.includes('.')) p = p.replace(/,/g, ''); else p = p.replace(',', '.');
         const precio = Math.round((parseFloat(p) || 0) * 100) / 100;
-        const c = { n, l, t: $('#cT', v).value.trim(), r, p: precio > 0 ? precio : 0, nuevo: true, alta: hoja.fecha, por: nombre() };
+        const c = { n, l, t: $('#cT', v).value.trim(), r: 0, p: precio > 0 && precio !== ESTANDAR ? precio : 0, nuevo: true, alta: hoja.fecha, por: nombre() };
         clientes.lista.push(c); clientes.lista.sort((a, b) => a.n.localeCompare(b.n, 'es')); guardarCatalogo();
         cerrar(); q = ''; render(); toast('Cliente guardado: ' + n);
         venderA(n);
@@ -1507,9 +1563,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   function abrirLista() {
     const fila = c => `<div class="cat"><span class="tx"><b>${esc(c.n)}${c.nuevo ? '<span class="nv">NUEVO</span>' : ''}</b><span>${esc(c.l || 'Sin localidad')}${c.r ? ' · Ruta ' + c.r : ''}${c.t ? ' · <a href="tel:' + esc(c.t.replace(/[^0-9+]/g, '')) + '">' + esc(c.t) + '</a>' : ''}</span></span><span style="font-weight:800;white-space:nowrap">${precioTxt(c)}</span></div>`;
-    const pintar = t => { const nq = norm(t); const l = nq ? clientes.lista.filter(c => norm(c.n).includes(nq) || norm(c.l).includes(nq)) : clientes.lista; return l.length ? l.map(fila).join('') : '<div class="empty">Sin resultados</div>'; };
+    const pintar = t => { const nq = norm(t); const l = nq ? clientes.lista.filter(c => norm(c.n).includes(nq) || norm(c.a).includes(nq) || norm(c.l).includes(nq) || (soloNum(nq).length >= 3 && soloNum(c.t).includes(soloNum(nq)))) : clientes.lista; return l.length ? l.map(fila).join('') : '<div class="empty">Sin resultados</div>'; };
     sheet(`${cabeza('Lista de clientes')}<p>${clientes.lista.length} clientes guardados en este teléfono.</p>
-      <label for="lq" class="sr">Buscar en la lista</label><input class="in" id="lq" placeholder="Buscar nombre o localidad" autocomplete="off" style="font-size:17px">
+      <label for="lq" class="sr">Buscar en la lista</label><input class="in" id="lq" placeholder="Nombre, teléfono o localidad" autocomplete="off" style="font-size:17px">
       <div class="lista" id="lLista">${pintar('')}</div>
       <button type="button" class="btn dark" id="lNuevo">+ Cliente nuevo</button>
       <label class="btn ghost" style="cursor:pointer">Cargar lista de un archivo<input type="file" id="lArchivo" accept=".csv,text/csv,text/comma-separated-values" hidden></label>`,
@@ -1518,7 +1574,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       $('#lNuevo', v).onclick = () => { cerrar(); registrarCliente(''); };
       $('#lArchivo', v).onchange = async e => {
         const f = e.target.files[0]; if (!f) return;
-        try { const n = importarLista(await f.text()); if (!rutas().includes(ruta)) ruta = rutas()[0] || 0; cerrar(); render(); toast(n ? (n === 1 ? 'Se agregó 1 cliente' : `Se agregaron ${n} clientes`) : 'Ya tenías a todos los de esa lista'); }
+        try { const { n, act } = importarLista(await f.text()); if (!rutas().includes(ruta)) ruta = rutas()[0] || 0; cerrar(); render(); toast([n ? (n === 1 ? '1 cliente nuevo' : `${n} clientes nuevos`) : '', act ? (act === 1 ? '1 dato al día' : `${act} datos al día`) : ''].filter(Boolean).join(', ') || 'Tu lista ya estaba al día'); }
         catch (err) { toast(err.message || 'No pude leer ese archivo'); }
       };
     });
@@ -1567,6 +1623,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     sheet(`${cabeza(hoja.enviada ? 'Mandar otra vez' : 'Revisa y manda')}
       <p>${esc(fechaCap(hoja.fecha))} · Cargador: ${esc(hoja.cargador || nombre())}</p>
       <div class="resumen3"><div><small>Ventas</small><b>${s.n}</b></div><div><small>Pollos</small><b>${s.p}</b></div><div><small>Total</small><b>${corto(s.t)}</b></div></div>
+      ${paraChofer(s)}
       <label class="f" for="vasCon">¿Con qué chofer fuiste?<input class="in" id="vasCon" autocomplete="off" autocapitalize="words" placeholder="Nombre del chofer" value="${esc(hoja.chofer)}"${editable() ? '' : ' disabled'}></label>
       ${sinReg.length ? `<div class="note">${ic.info}<span>${sinReg.length === 1 ? 'Un cliente no está registrado' : sinReg.length + ' clientes no están registrados'}: ${esc(sinReg.map(r => r.cliente).join(', '))}. Sale marcado con * en el PDF.</span></div>` : ''}
       ${IN_WEBVIEW ? `<div class="note red">${ic.info}<span>Estás en un visor que no deja mandar archivos. Abre la app en <b>Chrome</b> para mandar el PDF, o usa <b>Copiar texto</b>.</span></div>` : ''}
@@ -1643,10 +1700,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         const c = deCatalogo(r.cliente); const marca = r.cliente.trim() && (!c || c.nuevo) ? ' *' : '';
         if (marca) hayNuevos = true;
         const cambio = r.usual > 0 && Math.abs(num(r.unidad) - r.usual) >= 0.005 ? ' (' + (r.tipo === 'estandar' ? 'estándar ' : 'acordado ') + moneda.format(r.usual) + ')' : '';
-        return [i + 1, r.cliente + marca, r.localidad, ent(r.piezas), ent(r.repuestos), moneda.format(num(r.unidad)) + cambio, moneda.format(totalFila(r)), r.nota];
+        return [i + 1, r.cliente + marca, r.localidad, ent(r.piezas), ent(r.repuestos), moneda.format(num(r.unidad)) + cambio, moneda.format(totalFila(r)), [notaFila(r), datosNuevo(r)].filter(Boolean).join('. ')];
       }),
       foot: [['', 'SUBTOTAL', '', s.p, s.r, '', moneda.format(s.t), '']],
-      theme: 'grid',
+      theme: 'grid', rowPageBreak: 'avoid', // un cliente nunca queda partido entre dos hojas
       styles: { font: 'helvetica', fontSize: 10, cellPadding: 6, lineColor: [210, 210, 206], lineWidth: .5, textColor: [17, 17, 17], valign: 'middle' },
       headStyles: { fillColor: [17, 17, 17], textColor: [255, 255, 255], fontStyle: 'bold' },
       footStyles: { fillColor: [255, 197, 49], textColor: [17, 17, 17], fontStyle: 'bold' },
@@ -1654,7 +1711,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       columnStyles: { 0: { halign: 'center', cellWidth: 26 }, 1: { cellWidth: 140 }, 2: { cellWidth: 120 }, 3: { halign: 'right', cellWidth: 48 }, 4: { halign: 'right', cellWidth: 60 }, 5: { halign: 'right', cellWidth: 84 }, 6: { halign: 'right', cellWidth: 78 }, 7: { fontSize: 9, textColor: [90, 90, 90] } },
       didDrawPage: () => { doc.setFontSize(8); doc.setTextColor(150); doc.text('Página ' + doc.internal.getNumberOfPages(), W - 40, doc.internal.pageSize.getHeight() - 20, { align: 'right' }); }
     });
-    if (hayNuevos) { doc.setFontSize(9); doc.setTextColor(90); doc.text('* Cliente nuevo o no registrado en la lista', 40, doc.lastAutoTable.finalY + 18); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(17); let yf = doc.lastAutoTable.finalY + 20; if (yf > doc.internal.pageSize.getHeight() - 34) { doc.addPage(); yf = 40; }
+    doc.text('Pollos vendidos + repuestos: ' + (s.p + s.r), W - 40, yf, { align: 'right' }); doc.setFont('helvetica', 'normal');
+    if (hayNuevos) { doc.setFontSize(9); doc.setTextColor(90); doc.text('* Cliente nuevo o no registrado en la lista', 40, yf); }
     return { blob: doc.output('blob'), nombre: `ventas-ruta-${hoja.fecha}.pdf` };
   }
   function descargarPDF(pdf) {
@@ -1674,9 +1733,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const l = ['*Pollos La Roca · Ventas en ruta*', `${fechaCorta(hoja.fecha)} · Chofer: ${hoja.chofer || '—'} · Cargador: ${hoja.cargador || nombre()}`, ''];
     filasExport().forEach((r, i) => {
       const c = deCatalogo(r.cliente);
-      l.push(`${i + 1}. ${r.cliente || 'Sin nombre'}${r.cliente.trim() && !c ? ' (NUEVO)' : ''}${r.localidad ? ', ' + r.localidad : ''}: ${ent(r.piezas)} pz × ${moneda.format(num(r.unidad))} = ${moneda.format(totalFila(r))}${ent(r.repuestos) ? ` · ${ent(r.repuestos)} repuestos` : ''}${r.nota.trim() ? ` · Nota: ${r.nota.trim()}` : ''}`);
+      l.push(`${i + 1}. ${r.cliente || 'Sin nombre'}${r.cliente.trim() && !c ? ' (NUEVO)' : ''}${r.localidad ? ', ' + r.localidad : ''}: ${ent(r.piezas)} pz × ${moneda.format(num(r.unidad))} = ${moneda.format(totalFila(r))}${ent(r.repuestos) ? ` · ${ent(r.repuestos)} repuestos` : ''}${notaFila(r) ? ` · Nota: ${notaFila(r)}` : ''}`);
     });
-    l.push('', `*Total:* ${s.p} piezas · ${s.r} repuestos · ${moneda.format(s.t)}`);
+    l.push('', `*Pollos vendidos + repuestos: ${s.p + s.r}*`, `*Total:* ${s.p} piezas · ${s.r} repuestos · ${moneda.format(s.t)}`);
     return l.join('\n');
   }
   async function copiar() {
@@ -1697,7 +1756,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   document.addEventListener('click', e => {
     const b = e.target.closest('#app [data-act]'); if (!b) return;
     const a = b.dataset.act;
-    if (!editable() && ['vender', 'yaVendido', 'editar', 'nuevoCli', 'borrarHoja', 'pedido'].includes(a)) { toast('Solo se puede cambiar la hoja de hoy o la de ayer'); return; }
+    if (!editable() && ['vender', 'yaVendido', 'editar', 'nuevoCli', 'regVenta', 'borrarHoja', 'pedido'].includes(a)) { toast('Solo se puede cambiar la hoja de hoy o la de ayer'); return; }
     if (a === 'menu') abrirMenu();
     else if (a === 'orden') { modo = b.dataset.v; ls.set('rvr:orden', modo); render(); }
     else if (a === 'pueblo') { pueblo = pueblo === b.dataset.p ? '' : b.dataset.p; const y = scrollY; render(); scrollTo(0, y); }
@@ -1706,6 +1765,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     else if (a === 'cancelName') { editName = false; render(); }
     else if (a === 'vender') venderA(b.dataset.n);
     else if (a === 'editar') { const r = hoja.filas.find(x => x.id === b.dataset.id); if (r) abrirVenta(r); }
+    else if (a === 'regVenta') registrarVenta();
     else if (a === 'nuevoCli') registrarCliente(b.dataset.n || '');
     else if (a === 'ruta') { ruta = +b.dataset.v; pueblo = ''; ls.set(K.ruta, ruta); render(); }
     else if (a === 'lista') abrirLista();
