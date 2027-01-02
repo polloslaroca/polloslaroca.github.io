@@ -599,6 +599,18 @@ const ENG = (() => {
     return c && N(c.precio) > 0 ? N(c.precio) : N(P.precioVivo);
   }
 
+  /* quejas por piezas: cuántas piezas hacen un pollo (se cambia en Precios y parámetros) */
+  const pzDe = (D) => (N((D.config || {}).pzPollo) > 0 ? N(D.config.pzPollo) : 8);
+  const r4 = (x) => Math.round(x * 1e4) / 1e4;
+  /* cada queja guarda la equivalencia con la que se anotó, para que no cambie después */
+  const afectado = (D, x) => r4(N(x.aves) + N(x.piezasAf) / (N(x.pzPollo) > 0 ? N(x.pzPollo) : pzDe(D)));
+  /* 2 → "2"; 1.875 → "1 pollo y 7 piezas" */
+  const enPiezas = (n, k) => {
+    n = r4(n); if (Number.isInteger(n)) return String(n);
+    let e = Math.floor(n), z = Math.round((n - e) * k); if (z >= k) { e++; z = 0; }
+    return [e ? e + (e === 1 ? ' pollo' : ' pollos') : '', z ? z + (z === 1 ? ' pieza' : ' piezas') : ''].filter(Boolean).join(' y ') || 'menos de 1 pieza';
+  };
+
   function calc(D, opts) {
     opts = opts || {};
     const I = D.inicio || {};
@@ -689,7 +701,7 @@ const ENG = (() => {
 
     /* ---------- Incidencias ---------- */
     const incRaw = D.incidencias || [];
-    const incJ = incRaw.map((x) => (blank(x.cliente) ? 0 : x.resolucion === 'Rechazada' || x.resolucion === 'Pendiente' ? 0 : blank(x.reponer) ? N(x.aves) : N(x.reponer)));
+    const incJ = incRaw.map((x) => (blank(x.cliente) ? 0 : x.resolucion === 'Rechazada' || x.resolucion === 'Pendiente' ? 0 : blank(x.reponer) ? afectado(D, x) : N(x.reponer)));
     const ventasCli = {}; ventas.forEach((v) => (ventasCli[v.cliente] = ventasCli[v.cliente] || []).push(v));
     const repuestoCli = {};
     incRaw.forEach((x) => {
@@ -703,7 +715,7 @@ const ENG = (() => {
       const J = incJ[i]; const P_ = repuestoCli[x.cliente] || 0;
       const antes = incRaw.slice(0, i).reduce((s, y, j) => (y.cliente === x.cliente ? s + incJ[j] : s), 0);
       const K = J === 0 ? 0 : Math.min(J, Math.max(0, P_ - antes));
-      const L = J - K;
+      const L = J - K < 0.02 ? 0 : r4(J - K);
       const estado = x.resolucion === 'Rechazada' ? 'Rechazada' : x.resolucion === 'Pendiente' ? 'En revisión' : L === 0 ? 'Cerrada' : K > 0 ? 'Repuesta en parte' : 'Por reponer';
       const ult = K === 0 ? '' : (ventasCli[x.cliente] || []).filter((v) => N(v.repo) > 0).reduce((m, v) => (v.fecha > m ? v.fecha : m), '');
       const esUltima = !incRaw.slice(i + 1).some((y) => y.cliente === x.cliente);
@@ -711,12 +723,12 @@ const ENG = (() => {
       const comunidad = com(x.cliente);
       const alertas = trim(
         (comunidad === 'No registrado' ? 'Cliente no está en Clientes. ' : '') + (blank(x.fecha) ? 'Falta fecha. ' : '') +
-        (N(x.aves) === 0 ? 'Faltan aves afectadas. ' : '') + (blank(x.dano) ? 'Falta tipo de daño. ' : '') +
-        (esUltima && P_ > totJ ? 'Se repusieron ' + (P_ - totJ) + ' aves de más: ¿falta registrar una queja? ' : ''));
-      return { ...x, comunidad, aReponer: J, repuestas: K, pendientes: L, estado, ultimaRepo: ult, alertas };
+        (afectado(D, x) === 0 ? 'Faltan aves o piezas afectadas. ' : '') + (blank(x.dano) ? 'Falta tipo de daño. ' : '') +
+        (esUltima && P_ - totJ >= 1 ? 'Se repusieron ' + Math.floor(P_ - totJ) + ' aves de más: ¿falta registrar una queja? ' : ''));
+      return { ...x, comunidad, afectado: afectado(D, x), aReponer: J, repuestas: r4(K), pendientes: L, estado, ultimaRepo: ult, alertas };
     });
-    const pendCli = {}; incidencias.forEach((x) => (pendCli[x.cliente] = (pendCli[x.cliente] || 0) + x.pendientes));
-    const pendTotal = incidencias.reduce((s, x) => s + x.pendientes, 0);
+    const pendCli = {}; incidencias.forEach((x) => (pendCli[x.cliente] = r4((pendCli[x.cliente] || 0) + x.pendientes)));
+    const pendTotal = r4(incidencias.reduce((s, x) => s + x.pendientes, 0));
 
     /* ---------- Pedidos ---------- */
     const pedRaw = D.pedidos || [];
@@ -790,7 +802,7 @@ const ENG = (() => {
         piezas: sum(g.filter((p) => !esLimpio(p.producto)), (p) => p.cantidad), kg: sum(g.filter((p) => esLimpio(p.producto)), (p) => p.cantidad), repos: sum(g, (p) => p.repoLlevar) }));
       res.forEach((r) => (r.aves = r.piezas + r.repos));
       const repTot = sum(res, (r) => r.repos);
-      return { fecha: d, lista, resumen: res, total: { pedidos: lista.length, piezas: sum(res, (r) => r.piezas), kg: sum(res, (r) => r.kg), repos: repTot, aves: sum(res, (r) => r.aves) }, otrasRepos: pendTotal - repTot };
+      return { fecha: d, lista, resumen: res, total: { pedidos: lista.length, piezas: sum(res, (r) => r.piezas), kg: sum(res, (r) => r.kg), repos: repTot, aves: sum(res, (r) => r.aves) }, otrasRepos: r4(pendTotal - repTot) };
     };
 
     /* ---------- vista de un mes (lo que era cada archivo de Excel) ---------- */
@@ -878,11 +890,11 @@ const ENG = (() => {
     const fechasVenta = ventas.map((v) => v.fecha).filter(Boolean).sort();
     const mesesConDatos = [...new Set([...(I.fecha ? [ymDe(I.fecha)] : []), ...fechasTodas.map(ymDe)])].sort();
 
-    return { cli, lotes, ventas, galera, galeraDe, incidencias, pedidos, clientes, abonos, gastos, corte, ruta, mes, maxVenta, pendTotal, porCobrar,
+    return { enPz: (n) => enPiezas(n, pzDe(D)), cli, lotes, ventas, galera, galeraDe, incidencias, pedidos, clientes, abonos, gastos, corte, ruta, mes, maxVenta, pendTotal, porCobrar,
       primeraVenta: fechasVenta[0] || '', mesesConDatos, paramEn: (d) => paramEn(D, d) };
   }
 
-  return { calc, paramEn, precioLista, N, blank, addDays, weekday, diaNombre, diasDelMes, mesDe, ymDe, ymMas, diffDays, esLimpio };
+  return { calc, pzDe, enPiezas, paramEn, precioLista, N, blank, addDays, weekday, diaNombre, diasDelMes, mesDe, ymDe, ymMas, diffDays, esLimpio };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;
 
@@ -956,7 +968,7 @@ const XL = (() => {
     M.ventas = filas(hoja(wb, 'Ventas'), { fecha: 'A:fecha', cliente: 'B:txt', producto: 'D:txt', piezas: 'E:num', kg: 'F:num', avesLimpio: 'G:num', repo: 'H:num', motivo: 'I:txt', precioEsp: 'J:num', pago: 'M:txt', pagoParcial: 'N:num', obs: 'U:txt' }, 'fecha', 5000);
     M.lotes = filas(hoja(wb, 'Lotes'), { fecha: 'A:fecha', proveedor: 'B:txt', cajas: 'C:num', porCaja: 'D:num', aves: 'E:num', peso: 'F:num', precioKg: 'G:num', muertos: 'H:num', notas: 'M:txt' }, 'fecha', 1000);
     M.pedidos = filas(hoja(wb, 'Pedidos'), { fecha: 'A:fecha', cliente: 'B:txt', cantidad: 'C:num', producto: 'D:txt', notas: 'E:txt', cancelar: 'F:txt' }, 'cliente', 2000);
-    M.incidencias = filas(hoja(wb, 'Incidencias'), { fecha: 'A:fecha', cliente: 'B:txt', aves: 'C:num', dano: 'D:txt', evidencia: 'E:txt', resolucion: 'F:txt', reponer: 'G:num', notas: 'H:txt' }, 'cliente', 1000);
+    M.incidencias = filas(hoja(wb, 'Incidencias'), { fecha: 'A:fecha', cliente: 'B:txt', aves: 'C:num', dano: 'D:txt', evidencia: 'E:txt', resolucion: 'F:txt', reponer: 'G:num', notas: 'H:txt', ...(val(hoja(wb, 'Incidencias') || {}, 'P4', 'txt') === 'Piezas afectadas' ? { piezasAf: 'P:num', pzPollo: 'Q:num' } : {}) }, 'cliente', 1000);
     M.gastos = filas(hoja(wb, 'Gastos'), { fecha: 'A:fecha', categoria: 'B:txt', descripcion: 'C:txt', importe: 'D:num', metodo: 'E:txt', notas: 'F:txt' }, 'fecha', 2000);
     M.abonos = filas(hoja(wb, 'Abonos'), { fecha: 'A:fecha', cliente: 'B:txt', importe: 'C:num', metodo: 'D:txt', fechaVenta: 'E:fecha', notas: 'F:txt' }, 'cliente', 2000);
     const G = hoja(wb, 'Galera');
@@ -1014,7 +1026,7 @@ const XL = (() => {
     ['ventas', 'lotes', 'pedidos', 'gastos', 'abonos'].forEach((k) => { D[k] = D[k].filter((x) => !enMes(x.fecha)).concat(P[k]); });
     D.incidencias = D.incidencias.filter((x) => !enMes(x.fecha));
     P.incidencias.forEach((x) => {
-      if (enMes(x.fecha) || !D.incidencias.some((y) => y.cliente === x.cliente && y.fecha === x.fecha && ENG.N(y.aves) === ENG.N(x.aves))) D.incidencias.push(x);
+      if (enMes(x.fecha) || !D.incidencias.some((y) => y.cliente === x.cliente && y.fecha === x.fecha && ENG.N(y.aves) === ENG.N(x.aves) && ENG.N(y.piezasAf) === ENG.N(x.piezasAf))) D.incidencias.push(x);
     });
     ['ventas', 'lotes', 'pedidos', 'gastos', 'abonos', 'incidencias'].forEach((k) => D[k].sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')));
     Object.keys(D.galera).forEach((d) => { if (!enMes(d)) return; const a = D.galera[d]; delete D.galera[d]; ['arranque', 'detalle', 'detalleQue'].forEach((k) => { if (!ENG.blank(a[k])) P.galera[d] = { ...P.galera[d], [k]: a[k] }; }); }); // el Excel no trae estos datos: se conservan
@@ -1057,8 +1069,8 @@ const XL = (() => {
       V.galera.map((g) => [F(g.fecha), g.dia, g.inicio, g.valorInicio, g.llegadas, g.valorLlegadas, g.G, g.salieron, (D.galera[g.fecha] || {}).muertos, g.deberia, g.conteo, g.dif, g.M, g.Nv, g.cargadas, g.regresaron, g.Q, g.R, g.motivo, g.alertas]));
     add('Abonos', 'ABONOS', '', ['Fecha del pago', 'Cliente', 'Importe', 'Método', 'Fecha de la venta que paga', 'Notas', 'Saldo actual del cliente'],
       V.abonos.map((a) => [F(a.fecha), a.cliente, a.importe, a.metodo, F(a.fechaVenta), a.notas, a.saldo]));
-    add('Incidencias', 'INCIDENCIAS', '', ['Fecha de reporte', 'Cliente', 'Aves afectadas', 'Tipo de daño', 'Evidencia', 'Resolución', 'Reponer (si es distinto)', 'Notas', 'Comunidad', 'A reponer', 'Repuestas', 'Pendientes', 'Estado', 'Última reposición', 'Alertas'],
-      V.incidencias.map((x) => [F(x.fecha), x.cliente, x.aves, x.dano, x.evidencia, x.resolucion, x.reponer, x.notas, x.comunidad, x.aReponer, x.repuestas, x.pendientes, x.estado, F(x.ultimaRepo), x.alertas]));
+    add('Incidencias', 'INCIDENCIAS', '', ['Fecha de reporte', 'Cliente', 'Aves afectadas', 'Tipo de daño', 'Evidencia', 'Resolución', 'Reponer (si es distinto)', 'Notas', 'Comunidad', 'A reponer', 'Repuestas', 'Pendientes', 'Estado', 'Última reposición', 'Alertas', 'Piezas afectadas', 'Piezas por pollo'],
+      V.incidencias.map((x) => [F(x.fecha), x.cliente, x.aves, x.dano, x.evidencia, x.resolucion, x.reponer, x.notas, x.comunidad, x.aReponer, x.repuestas, x.pendientes, x.estado, F(x.ultimaRepo), x.alertas, x.piezasAf, x.pzPollo]));
     add('Gastos', 'GASTOS', '', ['Fecha', 'Categoría', 'Descripción', 'Importe', 'Método', 'Notas', 'Alertas'],
       V.gastos.map((g) => [F(g.fecha), g.categoria, g.descripcion, g.importe, g.metodo, g.notas, g.alertas]));
     const T = V.tot;
@@ -1697,7 +1709,7 @@ const REP = (() => {
     const deud = R.clientes.filter((c) => c.saldo > 0.5).sort((a, b) => b.saldo - a.saldo);
     if (deud.length) out.push([`Cobrar: ${deud.slice(0, 4).map((c) => `${c.nombre} ${$0(c.saldo)}`).join(', ')}${deud.length > 4 ? ` y ${deud.length - 4} más` : ''}`, 'no']);
     const inc = R.incidencias.filter((x) => x.pendientes > 0);
-    if (inc.length) { const m = {}; inc.forEach((x) => (m[x.cliente] = (m[x.cliente] || 0) + x.pendientes)); out.push([`Reponer: ${Object.entries(m).map(([c, n]) => `${c} ${n}`).join(', ')}`, 'no']); }
+    if (inc.length) { const m = {}; inc.forEach((x) => (m[x.cliente] = (m[x.cliente] || 0) + x.pendientes)); out.push([`Reponer: ${Object.entries(m).map(([c, n]) => `${c} ${R.enPz(n)}`).join(', ')}`, 'no']); }
     const sinMot = R.ventas.filter((v) => v.fecha <= hasta && v.fecha >= addDays(hasta, -14) && /Reposición sin motivo/.test(v.alertas));
     if (sinMot.length) out.push([`Motivo de repuestos: ${[...new Set(sinMot.map((v) => `${v.cliente} (${fCorta(v.fecha)})`))].join(', ')}`, 'no']);
     const est = R.lotes.filter((l) => l.fecha <= hasta && l.alertas);
@@ -1808,7 +1820,7 @@ const REP = (() => {
     const deud = R.clientes.filter((c) => c.saldo > 0.5).sort((a, b) => b.saldo - a.saldo);
     if (deud.length) out.push(`Cobrar a ${deud.slice(0, 3).map((c) => `${c.nombre} (${$0(c.saldo)})`).join(', ')}.`);
     const m = {}; R.incidencias.filter((x) => x.pendientes > 0).forEach((x) => (m[x.cliente] = (m[x.cliente] || 0) + x.pendientes));
-    if (Object.keys(m).length) out.push(`Reponer ${Object.entries(m).map(([c, n]) => `${c} ${n}`).join(', ')}.`);
+    if (Object.keys(m).length) out.push(`Reponer ${Object.entries(m).map(([c, n]) => `${c} ${R.enPz(n)}`).join(', ')}.`);
     const manana = addDays(d, 1); const peds = R.pedidos.filter((p) => p.fecha === manana && p.estado !== 'Cancelado');
     if (peds.length) out.push(`Entregar ${peds.length} pedido${peds.length > 1 ? 's' : ''} de mañana (${n0(peds.reduce((s, p) => s + N(p.cantidad), 0))} pollos).`);
     try { const A = ANA.clientes(R, d.slice(0, 7), d); const per = A.perdidos.filter((p) => p.cada).slice(0, 4); if (per.length) out.push(`Llamar a ${per.map((p) => p.nombre).join(', ')}: compraban seguido y ya se tardaron.`); } catch (e) {}
@@ -2234,7 +2246,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '3.0.1';
+  const VERSION = '3.1.0';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2432,14 +2444,17 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       campos: [
         { k: 'fecha', l: 'Fecha de reporte', t: 'date', req: 1 },
         { k: 'cliente', l: 'Cliente', t: 'cliente', req: 1 },
-        { k: 'aves', l: 'Aves afectadas', t: 'num', req: 1, half: 1 },
-        { k: 'reponer', l: 'Reponer (si es distinto)', t: 'num', half: 1 },
+        { k: 'aves', l: 'Aves afectadas', t: 'num', half: 1, hint: () => 'Pollos completos' },
+        { k: 'piezasAf', l: 'Piezas afectadas', t: 'num', half: 1, hint: (o) => { const k = pzQueja(o), z = N(o.piezasAf); return z > 0 ? `${pzTxt(z)} = ${pls(r2(z / k))}` : `${pzTxt(k)} = 1 pollo`; } },
+        { k: 'reponer', l: 'A reponer, puesto a mano (bórralo para usar la cuenta)', t: 'num', show: (o) => o.manual },
         { k: 'dano', l: 'Tipo de daño', t: 'seg', o: () => cat('Tipo de daño'), req: 1 },
         { k: 'evidencia', l: 'Evidencia', t: 'seg', o: () => cat('Evidencia'), hint: () => 'Vacío = Fotografía' },
         { k: 'resolucion', l: 'Resolución', t: 'seg', o: () => cat('Resolución'), hint: () => 'Vacío = Aprobada' },
         { k: 'notas', l: 'Notas', t: 'area' },
       ],
       ayuda: 'La reposición se anota en Ventas (campo Reposición). Aquí se descuenta y se cierra sola.',
+      prev: (o) => { const a = N(o.aves), z = N(o.piezasAf), k = pzQueja(o), t = a + z / k; if (!(z > 0)) return '';
+        return `<div class="kv"><span>${esc((a ? pls(a) + ' + ' : '') + pzTxt(z))}</span><b>${pls(r2(t))}</b></div>${Number.isInteger(t) || t < 1 ? '' : `<div class="kv"><span>O sea</span><b>${esc(enPiezas(t, k))}</b></div>`}`; },
     },
     notas: {
       def: () => ({ tipo: 'Pendiente' }),
@@ -2467,6 +2482,10 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       ],
     },
   };
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const pzTxt = (n) => nn(n) + (n === 1 ? ' pieza' : ' piezas');
+  const pzQueja = (o) => (N(o.pzPollo) > 0 ? N(o.pzPollo) : ENG.pzDe(D()));
+  const enPiezas = ENG.enPiezas;
   function precioDe(o) { return N(o.precioLista) > 0 && !ENG.esLimpio(o.producto) ? N(o.precioLista) : ENG.precioLista(D(), o); }
 
   /* ---------- hoja de formulario ---------- */
@@ -2475,6 +2494,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     cambioDeDia();
     const lista = D()[tipo]; const item = id ? lista.find((x) => x.id === id) : null;
     FS = { tipo, id, draft: item ? { ...item } : { ...F[tipo].def(), ...(extra || {}) }, borrar: false, picker: null };
+    if (tipo === 'incidencias' && !blank(FS.draft.reponer)) FS.draft.manual = 1;
     marcarHoja(); pintarForm(true);
   }
   let ignorarPop = false;
@@ -2562,6 +2582,11 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     const err = $sheet.querySelector('#ferr');
     if (falta.length) { err.textContent = 'Falta: ' + falta.map((f) => f.l).join(', ') + '.'; return; }
     if (malos.length) { err.textContent = 'Revisa: ' + malos.map((f) => f.l).join(', ') + ' (debe ser número).'; return; }
+    if (FS.tipo === 'incidencias') {
+      if (!(N(o.aves) > 0 || N(o.piezasAf) > 0)) { err.textContent = 'Falta: aves o piezas afectadas.'; return; }
+      delete o.manual;
+      if (N(o.piezasAf) > 0) o.pzPollo = pzQueja(o); else { delete o.piezasAf; delete o.pzPollo; }
+    }
     Object.keys(o).forEach((k) => blank(o[k]) && delete o[k]);
     if (!ENG.esLimpio(o.producto)) { delete o.kg; delete o.avesLimpio; } else delete o.piezas;
     if (FS.tipo === 'ventas' && o.producto === 'Pollo vivo') delete o.producto;
@@ -2690,7 +2715,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
       <button class="mesc" data-ir="resumen"><span class="a"><span><small>Vendido</small><b data-cuenta="${k.ventas}" data-fmt="$">${$$(k.ventas)}</b></span><span class="q"><small>Te queda</small><b data-cuenta="${teQueda()}" data-fmt="$">${$$(teQueda())}</b></span></span>
         ${mx ? `<span class="dias7" role="img" aria-label="Ventas de los últimos siete días">${ds.map((d, i) => `<span class="${vs[i] === mx ? 'm' : ''}"><i style="--h:${Math.max(6, vs[i] / mx * 100)}%"></i>${i === 6 ? 'Hoy' : cap(DIAC[ENG.weekday(d) - 1])}</span>`).join('')}</span>` : ''}</button>
       <div class="grid2"><button class="dato" data-ir="galera"><span>Pollos en galera</span><b>${fmt0.format(k.avesGalera)}</b></button><button class="dato" data-ir="clientes"><span>Por cobrar</span><b>${$$(k.porCobrar)}</b></button>
-        <button class="dato" data-ir="resumen"><span>Pollos vendidos</span><b>${fmt0.format(k.pollos)}</b></button><button class="dato" data-ir="incidencias"><span>Por reponer</span><b>${fmt0.format(V.tablero.avesReponer)}</b></button></div>
+        <button class="dato" data-ir="resumen"><span>Pollos vendidos</span><b>${fmt0.format(k.pollos)}</b></button><button class="dato" data-ir="incidencias"><span>Por reponer</span><b>${nn(V.tablero.avesReponer)}</b></button></div>
       ${tarjetaSugerencia()}
       ${tarjetaNotas()}
       <p class="ver">Versión ${VERSION}</p></main>
@@ -2701,7 +2726,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   const MENU = [
     ['Todos los días', [['tab:inicio', 'Hoy'], ['tab:ruta', 'Pedidos y ruta'], ['pdf', 'Cargar PDF'], ['tab:corte', 'Corte del día'], ['regs', 'Corregir algo']]],
     ['El negocio', [['clientes', 'Clientes'], ['hubGalera', 'Galera y lotes'], ['hubDinero', 'Dinero'], ['graficas', 'Gráficas'], ['hubReportes', 'Reportes'], ['notas', 'Pendientes']]],
-    ['De vez en cuando', [['param', 'Precios'], ['sueldos', 'Sueldos'], ['hubDatos', 'Cuenta y respaldo'], ['ajustes', 'Letra y pantalla']]],
+    ['De vez en cuando', [['param', 'Precios y parámetros'], ['sueldos', 'Sueldos'], ['hubDatos', 'Cuenta y respaldo'], ['ajustes', 'Letra y pantalla']]],
   ];
   function abrirMenu() {
     FS = { tipo: 'menu' }; marcarHoja(); const act = ui.sub || 'tab:' + ui.tab, n = NUBE.estado();
@@ -2721,7 +2746,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     $sheet.hidden = false; document.body.style.overflow = 'hidden';
   }
   const opc = (ir_, t, s) => `<button class="it" data-ir="${ir_}"><span class="tx"><b>${t}</b><span>${s}</span></span><span aria-hidden="true">›</span></button>`;
-  H.hubGalera = () => subHeader('', 'Galera y lotes') + `<main>${opc('galera', 'Galera, día por día', fmt0.format(V.kpis.avesGalera) + ' pollos al último día')}${opc('lotes', 'Pollo que ha llegado', V.lotes.length + ' lotes en ' + nombreMes().split(' ')[0].toLowerCase())}${opc('incidencias', 'Pollos por reponer', R.pendTotal + ' pendientes')}${opc('sugerencia', 'Pedido sugerido al proveedor', 'Cuánto pollo pedir para la siguiente carga')}</main>`;
+  H.hubGalera = () => subHeader('', 'Galera y lotes') + `<main>${opc('galera', 'Galera, día por día', fmt0.format(V.kpis.avesGalera) + ' pollos al último día')}${opc('lotes', 'Pollo que ha llegado', V.lotes.length + ' lotes en ' + nombreMes().split(' ')[0].toLowerCase())}${opc('incidencias', 'Pollos por reponer', R.enPz(R.pendTotal) + ' pendientes')}${opc('sugerencia', 'Pedido sugerido al proveedor', 'Cuánto pollo pedir para la siguiente carga')}</main>`;
   H.hubDinero = () => subHeader('', 'Dinero') + `<main><button class="mesc" data-ir="resumen"><span class="a"><span><small>Vendido en ${esc(nombreMes().split(' ')[0].toLowerCase())}</small><b>${$$(V.kpis.ventas)}</b></span><span class="q"><small>Te queda</small><b>${$$(teQueda())}</b></span></span></button>${opc('ventas', 'Ventas', 'Día por día')}${opc('gastos', 'Gastos', $$(V.tot.gas + V.tot.otros) + ' en el mes')}${opc('abonos', 'Abonos', 'Pagos de clientes que debían')}${opc('clientes', 'Quién te debe', $$(V.kpis.porCobrar) + ' por cobrar')}${opc('sueldos', 'Sueldos', $$(paramHoy().sueldosSemana) + ' por semana')}</main>`;
   H.hubReportes = () => subHeader('', 'Reportes') + `<main>${opc('reportes', 'Reportes en PDF', 'Diario, semanal y mensual')}${opc('resumen', 'Resumen del mes', 'Día por día y por semana')}${opc('datosCli', 'Datos de clientes', 'Quién compra más y quién dejó de comprar')}${opc('ef', 'Estados financieros', 'Para el contador')}</main>`;
   H.hubDatos = () => subHeader('', 'Cuenta y respaldo') + `<main>${opc('nube', 'Cuenta y nube', NUBE.estado().conectado ? 'Conectado como ' + esc(NUBE.estado().correo) : 'Entra para guardar tus datos en la nube')}${opc('respaldo', 'Respaldo y Excel', 'Descargar o cargar tus datos')}${opc('catalogos', 'Opciones de las listas', 'Rutas, gastos, motivos')}${opc('borrarDia', 'Borrar datos de un día', 'Si se cargó mal una fecha completa')}<p class="ver">Oficina, versión ${VERSION}</p></main>`;
@@ -2732,7 +2757,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     R.ventas.forEach((o) => p('ventas', o, 'Venta, ' + (o.cliente || 'sin cliente'), (ENG.esLimpio(o.producto) ? nn(o.kg) + ' kg' : pls(N(o.piezas))) + (N(o.repo) ? ' y ' + o.repo + ' repuestos' : '') + ', ' + $$(o.total)));
     R.pedidos.forEach((o) => p('pedidos', o, 'Pedido, ' + (o.cliente || 'sin cliente'), ENG.esLimpio(o.producto) ? nn(o.cantidad) + ' kg' : pls(N(o.cantidad))));
     R.lotes.forEach((o) => p('lotes', o, 'Llegó pollo', pls(o.avesRec))); R.gastos.forEach((o) => p('gastos', o, 'Gasto, ' + (o.categoria || '').toLowerCase(), $$(N(o.importe))));
-    R.abonos.forEach((o) => p('abonos', o, 'Abono, ' + (o.cliente || ''), $$(N(o.importe)))); R.incidencias.forEach((o) => p('incidencias', o, 'Por reponer, ' + (o.cliente || ''), pls(N(o.aves))));
+    R.abonos.forEach((o) => p('abonos', o, 'Abono, ' + (o.cliente || ''), $$(N(o.importe)))); R.incidencias.forEach((o) => p('incidencias', o, 'Por reponer, ' + (o.cliente || ''), Number.isInteger(o.afectado) ? pls(o.afectado) : R.enPz(o.afectado)));
     Object.keys(D().galera).forEach((f) => { const g = D().galera[f]; x.push({ e: `data-galera="${f}"`, f, a: 'Conteo de galera', b: (blank(g.conteo) ? 'Sin conteo' : pls(N(g.conteo))) + (N(g.muertos) ? ', ' + g.muertos + ' muertos' : '') }); });
     return x.map((o, i) => ({ ...o, i })).sort((a, b) => b.f.localeCompare(a.f) || b.i - a.i);
   }
@@ -2844,7 +2869,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   }
   H.ventas = () => listaFecha('ventas', fechaDefecto(), (v) => `<button class="it${v.alertas && !v.silenciada ? ' alerta' : ''}" data-edit="ventas:${v.id}"><span class="tx"><b>${esc(v.cliente)}</b><span>${ui.filtros.ventas ? fc(v.fecha) + ' · ' : ''}${ENG.esLimpio(v.producto) ? nn(v.kg) + ' kg limpio' : nn(v.piezas) + ' pzs'}${N(v.repo) ? ' + ' + v.repo + ' repo' : ''} · ${$c(v.precio)}</span>${v.alertas ? `<em${v.silenciada ? ' class="rev"' : ''}>${v.silenciada ? '✓ Revisada · ' : ''}${esc(v.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(v.total)}</b>${v.pago === 'Crédito' || v.pago === 'Parcial' ? `<span class="tag red">${v.pago}${v.debe ? ' · ' + $$(v.debe) : ''}</span>` : ''}</span></button>`,
     (vs) => vs.length ? `<div class="card"><div class="kv"><span>${vs.length} entregas · ${fmt0.format(vs.reduce((s, v) => s + N(v.piezas), 0))} pollos</span><b>${$$(vs.reduce((s, v) => s + v.total, 0))}</b></div></div>` : '');
-  H.pedidos = () => listaFecha('pedidos', ENG.addDays(hoyISO(), 1), (p) => `<button class="it${p.alertas && !p.silenciada ? ' alerta' : ''}" data-edit="pedidos:${p.id}"><span class="tx"><b>${esc(p.cliente)}</b><span>${ui.filtros.pedidos ? fc(p.fecha) + ' · ' : ''}${esc(p.comunidad)}${p.ruta ? ' · ' + esc(p.ruta) : ''}${p.repoLlevar ? ' · llevar ' + p.repoLlevar + ' repo' : ''}</span>${p.alertas ? `<em${p.silenciada ? ' class="rev"' : ''}>${p.silenciada ? '✓ Revisada · ' : ''}${esc(p.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg' : ''}</b>${entregoCargador(p) ? '<span class="tag ok">✓ Entregó cargador</span>' : tagEstado(p.estado)}</span></button>`,
+  H.pedidos = () => listaFecha('pedidos', ENG.addDays(hoyISO(), 1), (p) => `<button class="it${p.alertas && !p.silenciada ? ' alerta' : ''}" data-edit="pedidos:${p.id}"><span class="tx"><b>${esc(p.cliente)}</b><span>${ui.filtros.pedidos ? fc(p.fecha) + ' · ' : ''}${esc(p.comunidad)}${p.ruta ? ' · ' + esc(p.ruta) : ''}${p.repoLlevar ? ' · llevar ' + R.enPz(p.repoLlevar) + ' repo' : ''}</span>${p.alertas ? `<em${p.silenciada ? ' class="rev"' : ''}>${p.silenciada ? '✓ Revisada · ' : ''}${esc(p.alertas)}</em>` : ''}</span><span class="rt"><b>${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg' : ''}</b>${entregoCargador(p) ? '<span class="tag ok">✓ Entregó cargador</span>' : tagEstado(p.estado)}</span></button>`,
     (ps, d) => ps.length ? `<div class="card"><div class="kv"><span>${ps.filter((p) => p.estado !== 'Cancelado').length} pedidos</span><b>${fmt0.format(ps.filter((p) => p.estado !== 'Cancelado' && !ENG.esLimpio(p.producto)).reduce((s, p) => s + N(p.cantidad), 0))} pollos</b></div>
       ${APPS_CONECTADAS && NUBE.estado().conectado ? `<div class="kv"><span>${(() => { const e = pedPub()[d]; const n = ps.filter((p) => p.estado !== 'Cancelado').length; const ent = ps.filter(entregoCargador).length;
         return e && e.json === firmaPedidos(d) ? '✓ El cargador ya los tiene' + (ent ? ` · ${ent} de ${n} entregados` : '') : `↑ Mandándolos al cargador… <button class="lnk" data-act="mandarPedidos" data-f="${d}">reintentar</button>`; })()}</span></div>` : ''}
@@ -2870,8 +2895,8 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   H.lotes = () => listaSimple('lotes', (l) => `<button class="it${l.alertas && !l.silenciada ? ' alerta' : ''}" data-edit="lotes:${l.id}"><span class="tx"><b>${fl(l.fecha)} · ${esc(l.lote)}</b><span>${nn(l.netas)} aves netas · ${nn(l.peso)} kg · ${$c(l.precioKg)}/kg${l.proveedor ? ' · ' + esc(l.proveedor) : ''}</span>${l.alertas ? `<em${l.silenciada ? ' class="rev"' : ''}>${l.silenciada ? '✓ Revisada · ' : ''}${esc(l.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(l.costo)}</b><span class="muted">${$c(l.costoAve)}/ave</span></span></button>`);
   H.abonos = () => listaSimple('abonos', (a) => `<button class="it${a.alertas && !a.silenciada ? ' alerta' : ''}" data-edit="abonos:${a.id}"><span class="tx"><b>${esc(a.cliente)}</b><span>${fl(a.fecha)} · ${esc(a.metodo || '')} · saldo ${$$(a.saldo)}</span>${a.alertas ? `<em${a.silenciada ? ' class="rev"' : ''}>${a.silenciada ? '✓ Revisada · ' : ''}${esc(a.alertas)}</em>` : ''}</span><span class="rt"><b>${$$(a.importe)}</b></span></button>`,
     `<div class="note">Solo pagos que llegan después de una venta a crédito o parcial.</div>`);
-  H.incidencias = () => listaSimple('incidencias', (x) => `<button class="it${x.alertas && !x.silenciada ? ' alerta' : ''}" data-edit="incidencias:${x.id}"><span class="tx"><b>${esc(x.cliente)}</b><span>${fl(x.fecha)} · ${nn(x.aves)} ${esc((x.dano || '').toLowerCase())} · repuestas ${x.repuestas} de ${x.aReponer}</span>${x.alertas ? `<em${x.silenciada ? ' class="rev"' : ''}>${x.silenciada ? '✓ Revisada · ' : ''}${esc(x.alertas)}</em>` : ''}</span><span class="rt"><b>${x.pendientes || ''}</b>${tagEstado(x.estado)}</span></button>`,
-    R.pendTotal ? `<div class="card"><div class="kv"><span>Aves pendientes de reponer</span><b>${R.pendTotal}</b></div></div>` : '');
+  H.incidencias = () => listaSimple('incidencias', (x) => `<button class="it${x.alertas && !x.silenciada ? ' alerta' : ''}" data-edit="incidencias:${x.id}"><span class="tx"><b>${esc(x.cliente)}</b><span>${fl(x.fecha)} · ${R.enPz(x.afectado)} ${esc((x.dano || '').toLowerCase())} · repuestas ${R.enPz(x.repuestas)} de ${R.enPz(x.aReponer)}</span>${x.alertas ? `<em${x.silenciada ? ' class="rev"' : ''}>${x.silenciada ? '✓ Revisada · ' : ''}${esc(x.alertas)}</em>` : ''}</span><span class="rt"><b>${x.pendientes ? nn(Math.round(x.pendientes * 100) / 100) : ''}</b>${tagEstado(x.estado)}</span></button>`,
+    R.pendTotal ? `<div class="card"><div class="kv"><span>Aves pendientes de reponer</span><b>${R.enPz(R.pendTotal)}</b></div></div>` : '');
 
   H.galera = () => {
     const hoy = hoyISO();
@@ -2948,7 +2973,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
         <div class="kv"><span>Saldo al empezar ${esc(nombreMes().split(' ')[0])}</span><b>${$$(c.saldoIniMes)}</b></div><div class="kv"><span>+ Ventas a crédito del mes</span><b>${$$(c.creditoMes)}</b></div><div class="kv"><span>− Abonos del mes</span><b>${$$(c.abonosMes)}</b></div>
         <div class="kv big"><span>Saldo hoy</span><b class="${c.saldo > 0 ? 'neg' : ''}">${$$(c.saldo)}</b></div>
         ${c.notas ? `<div class="muted">${esc(c.notas)}</div>` : ''}</div>
-      ${inc.length ? `<div class="note">Le debemos ${inc.reduce((s, x) => s + x.pendientes, 0)} aves de reposición.</div>` : ''}
+      ${inc.length ? `<div class="note">Le debemos ${((n) => (Number.isInteger(n) ? n + ' aves' : R.enPz(n)))(Math.round(inc.reduce((s, x) => s + x.pendientes, 0) * 1e4) / 1e4)} de reposición.</div>` : ''}
       <div class="row"><button class="btn yel" data-nuevo="ventas" data-cli="${esc(c.nombre)}">+ Venta</button><button class="btn soft" data-nuevo="pedidos" data-cli="${esc(c.nombre)}">+ Pedido</button><button class="btn soft" data-nuevo="abonos" data-cli="${esc(c.nombre)}">+ Abono</button></div>
       <div style="display:flex;justify-content:center">${mesNav()}</div>
       <div class="h2">Compras de ${esc(nombreMes().split(' ')[0])} · ${$$(c.ventasMes)}</div>
@@ -2963,11 +2988,11 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     return barra('Pedidos y ruta', 'Se arma sola con los pedidos') + `<main style="padding-bottom:90px">
       ${dnav('ruta', d, d === ENG.addDays(hoyISO(), 1) ? 'mañana' : d === hoyISO() ? 'hoy' : '')}
       <div class="tbl"><table><thead><tr><th>Ruta</th><th>Pedidos</th><th>Pollos</th>${r.total.kg ? '<th>Kg</th>' : ''}<th>Repos.</th><th>Cargar</th></tr></thead><tbody>
-      ${r.resumen.filter((x, i) => i < r.resumen.length - 1 || x.pedidos).map((x) => `<tr><td>${esc(x.ruta)}</td><td>${x.pedidos}</td><td>${nn(x.piezas)}</td>${r.total.kg ? `<td>${nn(x.kg)}</td>` : ''}<td>${x.repos}</td><td><b>${nn(x.aves)}</b></td></tr>`).join('')}
-      <tr class="tot"><td>Total</td><td>${r.total.pedidos}</td><td>${nn(r.total.piezas)}</td>${r.total.kg ? `<td>${nn(r.total.kg)}</td>` : ''}<td>${r.total.repos}</td><td>${nn(r.total.aves)}</td></tr></tbody></table></div>
-      ${r.otrasRepos > 0 ? `<button class="note" style="border:0;text-align:left" data-ir="incidencias">Hay ${r.otrasRepos} aves de reposición pendientes con clientes que no tienen pedido este día.</button>` : ''}
+      ${r.resumen.filter((x, i) => i < r.resumen.length - 1 || x.pedidos).map((x) => `<tr><td>${esc(x.ruta)}</td><td>${x.pedidos}</td><td>${nn(x.piezas)}</td>${r.total.kg ? `<td>${nn(x.kg)}</td>` : ''}<td>${nn(x.repos)}</td><td><b>${nn(x.aves)}</b></td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td>${r.total.pedidos}</td><td>${nn(r.total.piezas)}</td>${r.total.kg ? `<td>${nn(r.total.kg)}</td>` : ''}<td>${nn(r.total.repos)}</td><td>${nn(r.total.aves)}</td></tr></tbody></table></div>
+      ${r.otrasRepos > 0 ? `<button class="note" style="border:0;text-align:left" data-ir="incidencias">Hay ${Number.isInteger(r.otrasRepos) ? r.otrasRepos + ' aves' : R.enPz(r.otrasRepos)} de reposición pendientes con clientes que no tienen pedido este día.</button>` : ''}
       ${r.lista.length ? `<button class="btn dark full" data-act="imagenPedidos" data-f="${d}">Compartir como imagen</button><button class="btn ghost full" data-act="compartirRuta">Compartir como texto</button>` : ''}
-      ${r.resumen.map((g, gi) => { const ps = r.lista.filter((p) => (gi < r.resumen.length - 1 ? p.ruta === g.ruta : !cat('Ruta').slice(0, 3).includes(p.ruta))); return ps.length ? `<div class="rgrp"><div class="hd2"><span>${esc(g.ruta)}</span><span>${nn(g.aves)} aves</span></div>${ps.map((p) => { n++; const tel = String(p.telefono || '').replace(/\D/g, ''); return `<div class="stop${p.estado === 'Entregado' ? ' hecho' : ''}"><span class="n">${n}</span><span class="tx"><b>${esc(p.cliente)}</b><span>${esc(p.comunidad)}${p.notas ? ' · ' + esc(p.notas) : ''}</span>${p.repoLlevar ? `<span class="tag yel" style="align-self:flex-start">Llevar ${p.repoLlevar} de reposición</span>` : ''}<span class="links" style="margin-top:4px">${tel ? `<a href="tel:${tel}">📞</a>` : ''}${R.cli[p.cliente] && R.cli[p.cliente].maps ? `<a href="${esc(R.cli[p.cliente].maps)}" target="_blank" rel="noopener">📍 Mapa</a>` : ''}<a href="#" data-edit="pedidos:${p.id}">Editar</a></span></span><span class="q">${nn(p.cantidad)}<small>${ENG.esLimpio(p.producto) ? 'kg limpio' : 'pollos'}</small>${p.estado !== 'Pendiente' ? tagEstado(p.estado) : ''}</span></div>`; }).join('')}</div>` : ''; }).join('')}
+      ${r.resumen.map((g, gi) => { const ps = r.lista.filter((p) => (gi < r.resumen.length - 1 ? p.ruta === g.ruta : !cat('Ruta').slice(0, 3).includes(p.ruta))); return ps.length ? `<div class="rgrp"><div class="hd2"><span>${esc(g.ruta)}</span><span>${nn(g.aves)} aves</span></div>${ps.map((p) => { n++; const tel = String(p.telefono || '').replace(/\D/g, ''); return `<div class="stop${p.estado === 'Entregado' ? ' hecho' : ''}"><span class="n">${n}</span><span class="tx"><b>${esc(p.cliente)}</b><span>${esc(p.comunidad)}${p.notas ? ' · ' + esc(p.notas) : ''}</span>${p.repoLlevar ? `<span class="tag yel" style="align-self:flex-start">Llevar ${R.enPz(p.repoLlevar)} de reposición</span>` : ''}<span class="links" style="margin-top:4px">${tel ? `<a href="tel:${tel}">📞</a>` : ''}${R.cli[p.cliente] && R.cli[p.cliente].maps ? `<a href="${esc(R.cli[p.cliente].maps)}" target="_blank" rel="noopener">📍 Mapa</a>` : ''}<a href="#" data-edit="pedidos:${p.id}">Editar</a></span></span><span class="q">${nn(p.cantidad)}<small>${ENG.esLimpio(p.producto) ? 'kg limpio' : 'pollos'}</small>${p.estado !== 'Pendiente' ? tagEstado(p.estado) : ''}</span></div>`; }).join('')}</div>` : ''; }).join('')}
       ${r.lista.length ? '' : '<div class="empty">No hay pedidos para este día.</div>'}
       </main><button class="fab" data-nuevo="pedidos" data-fecha="${d}"><b>+</b> Pedido</button>`;
   };
@@ -3079,7 +3104,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
   H.param = () => {
     const I = D().inicio || {}; const ps = D().precios.slice().sort((a, b) => b.desde.localeCompare(a.desde));
     const cam = ui.cambioPrecio;
-    return subHeader('Se llenan pocas veces', 'Precios') + `<main>
+    return subHeader('Se llenan pocas veces', 'Precios y parámetros') + `<main>
       <div class="card"><h2>Precios y sueldos</h2>
         ${ps.map((p, i) => `<div style="${i ? 'border-top:1px solid var(--line);padding-top:8px;opacity:.75' : ''}"><div class="kv"><span><b style="color:var(--ink)">${i ? 'Antes, desde' : 'Vigentes desde'} ${fl(p.desde)}</b></span>${ps.length > 1 ? `<button class="btn sm soft" style="height:34px" data-act="quitarPrecio" data-d="${p.desde}">Quitar</button>` : ''}</div>
           <div class="kv"><span>Pollo vivo (pieza)</span><b>${$c(p.precioVivo)}</b></div><div class="kv"><span>Pollo limpio (kg)</span><b>${$c(p.precioLimpio)}</b></div>
@@ -3091,6 +3116,8 @@ if (typeof module !== 'undefined') module.exports = NUBE;
           <p class="muted" style="margin:0">Las ventas ya capturadas conservan su precio. El sueldo del día = sueldos ÷ días; el domingo no carga sueldo.</p>
           <div class="row"><button class="btn soft" data-act="cancelPrecio">Cancelar</button><button class="btn dark" data-act="guardarPrecio">Guardar</button></div></div>`
           : `<button class="btn ghost full" data-act="nuevoPrecio">Cambiar precios</button>`}<button class="btn ghost full" data-ir="sueldos">Sueldos por trabajador</button></div>
+      <div class="card"><h2>Quejas por piezas</h2>
+        ${inl('config.pzPollo', 'Cuántas piezas hacen un pollo', ENG.pzDe(D()), 'num', 'Sin importar qué pieza sea. Las quejas ya anotadas conservan su cuenta.')}</div>
       <div class="card"><h2>Inicio de los registros</h2><p class="muted" style="margin:0">Desde aquí arranca el inventario de la galera y los saldos de los clientes. Solo se cambia si quieres empezar desde otra fecha.</p>
         ${inl('inicio.fecha', 'Fecha de inicio', I.fecha, 'date')}
         <div class="two">${inl('inicio.aves', 'Aves en galera ese día', I.aves, 'num')}${inl('inicio.costo', 'Costo por ave', I.costo, 'money')}</div></div>
@@ -3837,7 +3864,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
         x.fillStyle = '#111111'; x.font = font(800, 32); x.fillText(recorta(p.cliente, cols[1].x - cols[0].x - 24), cols[0].x, y + 34);
         x.font = font(600, 29); x.fillStyle = '#3A3A37'; x.fillText(recorta(p.comunidad, cols[2].x - 130 - cols[1].x), cols[1].x, y + 34);
         x.textAlign = 'right'; x.fillStyle = '#111111'; x.font = font(900, 32); x.fillText(p.cantidad + (p.kg ? ' kg' : ''), cols[2].x, y + 34);
-        x.font = font(700, 30); x.fillText(p.repo ? String(p.repo) : '—', cols[3].x, y + 34); x.textAlign = 'left';
+        x.font = font(700, Number.isInteger(p.repo) ? 30 : 25); x.fillText(p.repo ? R.enPz(p.repo).replace(/ pollos?( y)?/, ' +').replace(/ piezas?/, ' pz') : '—', cols[3].x, y + 34); x.textAlign = 'left';
         y += FILA;
         if (hN) {
           x.fillStyle = '#FFF4CC'; x.fillRect(cols[0].x - 8, y - 14, W - M - cols[0].x - 8, hN - 4);
@@ -4219,9 +4246,9 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     r.resumen.forEach((g, gi) => {
       const ps = r.lista.filter((p) => (gi < r.resumen.length - 1 ? p.ruta === g.ruta : !cat('Ruta').slice(0, 3).includes(p.ruta)));
       if (!ps.length) return; s += `\n*${g.ruta}* (${nn(g.aves)} aves)\n`;
-      ps.forEach((p) => { n++; s += `${n}. ${p.cliente} – ${p.comunidad}: ${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg limpio' : ''}${p.repoLlevar ? ` + ${p.repoLlevar} repo` : ''}${(() => { const n = notasPedido(p, r.fecha); return n.length ? ` (${n.join(' · ')})` : ''; })()}${p.telefono ? ' · ' + p.telefono : ''}\n`; });
+      ps.forEach((p) => { n++; s += `${n}. ${p.cliente} – ${p.comunidad}: ${nn(p.cantidad)}${ENG.esLimpio(p.producto) ? ' kg limpio' : ''}${p.repoLlevar ? ` + ${R.enPz(p.repoLlevar)} repo` : ''}${(() => { const n = notasPedido(p, r.fecha); return n.length ? ` (${n.join(' · ')})` : ''; })()}${p.telefono ? ' · ' + p.telefono : ''}\n`; });
     });
-    if (r.otrasRepos > 0) s += `\nOtras reposiciones pendientes: ${r.otrasRepos}`;
+    if (r.otrasRepos > 0) s += `\nOtras reposiciones pendientes: ${R.enPz(r.otrasRepos)}`;
     return s;
   }
   function textoCorte() {
