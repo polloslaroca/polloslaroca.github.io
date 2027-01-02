@@ -548,11 +548,12 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <body>
 <div id="app"></div>
 <div id="toastRaiz" aria-live="polite"></div>
+<script src="../feliz2027.js"></script>
 <!-- Por ahora esta app NO se conecta a la nube: todo se manda por PDF. Para volver a conectarla: cargar aquí nube.js y agregar nube.js y firebase.min.js a ASSETS en sw.js -->
 <script>
 (function(){
   'use strict';
-  var VERSION = '4.0.0';
+  var VERSION = '4.0.1';
   var KEY = 'control-operativo-app-v1';          /* misma llave de antes: no se pierden datos */
   var NOMBRE = 'pollos-la-roca-chofer-nombre';
   var HIST = 'pollos-la-roca-chofer-historial';
@@ -900,6 +901,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
     ponerCuenta();
     var hoy = S.fecha === todayISO();
     var h = PLR.cab('Mi reporte', fechaLarga(S.fecha), '<span data-nube>' + chipNube() + '</span>', '<div class="quedia" role="group" aria-label="¿De qué día es el reporte?"><button type="button" data-act="diaAyer" aria-pressed="' + (S.fecha === ayerISO()) + '">Ayer</button><button type="button" data-act="diaHoy" aria-pressed="' + hoy + '">Hoy</button></div>') + '<main>';
+    if(window.FELIZ27) h += FELIZ27.boton(); /* solo 1 al 3 de enero de 2027 */
     if(!guardadoOk) h += '<div class="note red">' + ic.info + '<span>El teléfono no está guardando. Manda tu PDF antes de cerrar.</span></div>';
     if(preguntaAyer) h += '<div class="card"><h2>¿Lo que ya anotaste es de ayer?</h2><button type="button" class="btn dark" data-act="ayerPasar">Sí, pasarlo a ayer</button><button type="button" class="btn ghost" data-act="ayerNueva">No, abrir ayer en blanco</button><button type="button" class="btn ghost" data-act="ayerNo">Cancelar</button></div>';
     if(S.corrigiendo) h += '<div class="note red">' + ic.info + '<span>Este reporte es de <b>ayer, ' + fmtDate(S.fecha) + '</b>. Mándalo y luego toca <b>Hoy</b>: se guarda solo.' + (S.pasada ? ' <button type="button" class="lnkb" data-act="pasarAHoy">Era de hoy, regresarlo</button>' : '') + '</span></div>';

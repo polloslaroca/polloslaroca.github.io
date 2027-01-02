@@ -1,11 +1,12 @@
 /* Modo sin conexión de Oficina.
    Al subir una versión nueva, cambia VERSION para que los teléfonos la descarguen. */
-const VERSION = '3.0.0';
+const VERSION = '3.0.1';
 const CACHE = 'oficina-' + VERSION;
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  '../feliz2027.js',
   './xlsx.mini.min.js',
   './pdf.min.js',
   './pdf.worker.min.js',

@@ -560,6 +560,7 @@ main.conpie{padding-bottom:108px}
 <div id="sheet" hidden></div>
 
 <script src="xlsx.mini.min.js"></script>
+<script src="../feliz2027.js"></script>
 <script>
 /* ===== Motor de cálculo: las fórmulas del Excel "Pollos La Roca · Control operativo",
    pero sobre un registro continuo (cualquier fecha) en lugar de un archivo por mes ===== */
@@ -2233,7 +2234,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
 
 /* ===== Oficina · Pollos La Roca — interfaz ===== */
 (() => {
-  const VERSION = '3.0.0';
+  const VERSION = '3.0.1';
   const KEY = 'pollos-oficina-v1';
   const { N, blank } = ENG;
   const $app = document.getElementById('app');
@@ -2675,6 +2676,7 @@ if (typeof module !== 'undefined') module.exports = NUBE;
     const ds = [...Array(7)].map((_, i) => ENG.addDays(hoy, i - 6)), vs = ds.map((d) => R.ventas.reduce((s, v) => (v.fecha === d ? s + v.total : s), 0)), mx = Math.max(...vs);
     const sinResp = !NUBE.estado().conectado && (!S.prefs.ultimoRespaldo || (Date.now() - S.prefs.ultimoRespaldo) / 864e5 > 7);
     return barra('Hoy', cap(fl(hoy)), `<button class="nchip" data-ir="nube" id="nchip">${chipNube()}</button>`) + `<main class="conpie">
+      ${window.FELIZ27 ? FELIZ27.boton() : ''}
       <div id="instalar"></div>
       <div id="cargNube">${tarjetaCargador()}</div>
       <div class="h2 g" style="margin-top:2px">${T.length ? (T.length === 1 ? 'Te falta 1 cosa' : `Te faltan ${T.length} cosas`) : 'No tienes nada pendiente'}</div>

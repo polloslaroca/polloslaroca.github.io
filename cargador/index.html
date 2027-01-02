@@ -632,6 +632,7 @@ pre.res{margin:0;background:var(--soft);border-radius:18px;padding:14px;font-fam
 <div id="app"></div>
 <div id="sheetRaiz"></div>
 <div id="toastRaiz" aria-live="polite"></div>
+<script src="../feliz2027.js"></script>
 <script>
 /** @license
  *
@@ -1049,7 +1050,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 <script>
 (() => {
   'use strict';
-  const VERSION = '4.0.0';
+  const VERSION = '4.0.1';
   /* ---------- utilidades ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2 });
@@ -1243,7 +1244,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (editable()) {
       const ay = esHoy && ls.get(K.hoja(ayer()), null);
       if (ay && !ay.enviada && Array.isArray(ay.filas) && ay.filas.some(filaConDatos)) h += `<div class="note red">${ic.info}<span>No has mandado la hoja de ayer. <button type="button" class="lnkb" data-act="diaAyer">Verla</button></span></div>`;
-      h += `<div class="sugs" id="sugs">${sugsHtml()}</div><div id="porVender" style="display:${q.trim() ? 'none' : 'contents'}">`;
+      h += `<div class="sugs" id="sugs">${sugsHtml()}</div><div id="porVender" style="display:${q.trim() ? 'none' : 'contents'}">${window.FELIZ27 ? FELIZ27.boton() : ''}`;
       if (clientes.lista.length) h += `<div class="choice yesno" role="group" aria-label="Orden de los clientes"><button type="button" style="height:48px;font-size:16px" aria-checked="${modo === 'nombre'}" data-act="orden" data-v="nombre">Por nombre</button><button type="button" style="height:48px;font-size:16px" aria-checked="${modo === 'ruta'}" data-act="orden" data-v="ruta">Por ruta</button></div>`;
       h += listaVender() + '</div>';
     }
